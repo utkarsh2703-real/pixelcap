@@ -136,7 +136,11 @@ The signal is **battery used while unplugged**, not general activity. Heavy use 
 1. Take past days of the same type (weekday or weekend) from the last 4 weeks.
 2. If there are fewer than **10 weekdays** (or **4 weekend days**) recorded, return 80 with reason `LEARNING`.
 3. For each of those days, look at the same 12-hour window that starts now. Take the largest battery drop among unplugged sessions that start in that window, or 0 if there are none.
-4. Take the 75th percentile of those drops.
+4. Take the larger of:
+   - **usual need:** the 75th percentile of those drops
+   - **weekday routine:** the second-highest drop among the same day of the week, so a heavy Tuesday counts once it has happened twice in four weeks
+
+   A quieter weekday never lowers the limit below the usual need.
 5. `limit = drop + 20` (a 20-point reserve), rounded **up** to the next 5 and clamped to 80…100.
 
 The 12-hour window means the limit rises the evening before a busy morning, since the app can't act while the Mac sleeps. Day type is judged by each window's start date plus 6 hours, so Sunday evening plans for Monday.
@@ -247,7 +251,7 @@ Bundle ID `com.pixelcap.app`. Minimum macOS 26.4, where the charge limit first s
 
 | Area | Must cover |
 |---|---|
-| `LimitPlanner` | learning thresholds (9/10 weekdays, 3/4 weekend days); no unplugged use → 80; light, heavy and extreme days; rounding and clamping; one outlier day doesn't force 100; evening before a busy morning; Friday, Saturday and Sunday evenings; daylight-saving change; reason text |
+| `LimitPlanner` | learning thresholds (9/10 weekdays, 3/4 weekend days); no unplugged use → 80; light, heavy and extreme days; rounding and clamping; one outlier day doesn't force 100; weekly routines starting, stopping and happening only once; a six-week simulation; evening before a busy morning; Friday, Saturday and Sunday evenings; daylight-saving change; reason text |
 | `UsageHistory` | session start and end; gaps while not running; clock moving backwards; 8-week pruning |
 | `LimitPolicy` | each mode; top up start, finish, cancel and unplug; quit target in each mode; saving and restoring Optimized Charging |
 | `Settings` | defaults; valid and invalid limits; corrupt and missing files; round trip |
