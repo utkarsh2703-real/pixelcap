@@ -69,7 +69,7 @@ struct PanelView: View {
     var body: some View {
         Group {
             if nerdsOpen, let insight = state.insight {
-                NerdsView(insight: insight, charts: state.charts, glow: glow) { nerdsOpen = false }
+                NerdsView(insight: insight, charts: state.charts) { nerdsOpen = false }
             } else {
                 main
             }

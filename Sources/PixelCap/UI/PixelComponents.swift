@@ -115,6 +115,8 @@ struct PixelTabs<Item: Hashable>: View {
     var selected: Item
     var title: (Item) -> String
     var glow: Glow
+    var height: CGFloat = 36
+    var bold = false
     var select: (Item) -> Void
 
     var body: some View {
@@ -123,7 +125,7 @@ struct PixelTabs<Item: Hashable>: View {
                 let selected = item == selected
                 Button { select(item) } label: {
                     Text(title(item))
-                        .font(Theme.font(12))
+                        .font(Theme.font(12, bold: bold))
                         .foregroundStyle(selected ? glow.main : Theme.textMuted)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .background(selected ? glow.main.opacity(0.22) : .clear)
@@ -134,7 +136,7 @@ struct PixelTabs<Item: Hashable>: View {
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
-        .frame(height: 36)
+        .frame(height: height)
         .background(Theme.well)
     }
 }
