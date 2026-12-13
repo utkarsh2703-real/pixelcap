@@ -95,3 +95,56 @@ func scalesWithUnpluggedUse(drop: Int, limit: Int) {
     let now = at(2026, 11, 4, 9)
     #expect(plan(history(before: now, count: 28) { _ in (14, 75) }, now) == Plan(limit: 95, reason: .busy(fromHour: 14)))
 }
+
+// Tuesday 8 December 2026; the four before it are 1 December, 24, 17 and 10 November.
+private let tuesdayMorning = at(2026, 12, 8, 8)
+
+private func busyOn(_ days: [Date], before now: Date, count: Int = 28) -> UsageHistory {
+    history(before: now, count: count) { days.contains($0) ? (13, 75) : (9, 20) }
+}
+
+@Test func learnsAWeeklyRoutine() {
+    let twice = [at(2026, 12, 1), at(2026, 11, 17)]
+    let h = busyOn(twice, before: tuesdayMorning)
+    #expect(plan(h, tuesdayMorning) == Plan(limit: 95, reason: .busy(fromHour: 13)))
+    // Other weekdays are unaffected.
+    for day in [7, 9, 10, 11] { #expect(plan(h, at(2026, 12, day, 8)).limit == 80) }
+}
+
+@Test func onceOnThatWeekdayIsNotARoutine() {
+    for day in [at(2026, 12, 1), at(2026, 11, 10)] {
+        #expect(plan(busyOn([day], before: tuesdayMorning), tuesdayMorning).limit == 80)
+    }
+    // Nor are two heavy days that fell on different weekdays.
+    #expect(plan(busyOn([at(2026, 12, 1), at(2026, 12, 2)], before: tuesdayMorning), tuesdayMorning).limit == 80)
+}
+
+@Test func learnsAWeeklyRoutineAsSoonAsLearningEnds() {
+    let h = busyOn([at(2026, 12, 1), at(2026, 11, 24)], before: tuesdayMorning, count: 14)
+    #expect(plan(h, tuesdayMorning).limit == 95)
+}
+
+@Test func forgetsAWeeklyRoutineThatStopped() {
+    // Busy on the two oldest of the last four Tuesdays, seen again a week later.
+    let h = busyOn([at(2026, 11, 10), at(2026, 11, 17)], before: at(2026, 12, 15, 8), count: 36)
+    #expect(plan(h, tuesdayMorning).limit == 95)
+    #expect(plan(h, at(2026, 12, 15, 8)).limit == 80)
+}
+
+@Test func weeklyRoutinesArePlannedTheEveningBefore() {
+    let early = history(before: at(2026, 12, 7, 22), count: 28) { newYork.component(.weekday, from: $0) == 3 ? (8, 75) : (9, 20) }
+    #expect(plan(early, at(2026, 12, 7, 22)) == Plan(limit: 95, reason: .busy(fromHour: 8)))
+    #expect(plan(early, at(2026, 12, 8, 22)).limit == 80)
+}
+
+@Test func aQuieterWeekdayKeepsTheUsualLimit() {
+    // Busy every weekday except Tuesday: stay ready rather than risk running out.
+    let h = history(before: tuesdayMorning, count: 28) { weekend($0) || newYork.component(.weekday, from: $0) == 3 ? nil : (13, 75) }
+    #expect(plan(h, tuesdayMorning) == Plan(limit: 95, reason: .busy(fromHour: 13)))
+}
+
+@Test func weeklyRoutinesWorkOnWeekendsToo() {
+    let saturday = at(2026, 12, 12, 8)
+    let h = history(before: saturday, count: 28) { newYork.component(.weekday, from: $0) == 7 ? (13, 80) : nil }
+    #expect(plan(h, saturday).limit == 100)
+}
