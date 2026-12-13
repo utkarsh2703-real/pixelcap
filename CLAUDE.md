@@ -177,6 +177,15 @@ JSON in `~/Library/Application Support/PixelCap/`: `settings.json` and `history.
 
 Rehearsed on this Mac 2026-12-13 from a local server: a copy in `/Applications` replaced itself without a macOS prompt and reopened in about a second. Repeated the same day from GitHub, updating to the published v0.5.0.
 
+### 5.7 Reminders (`Reminder.swift`, `Notifier.swift`)
+
+Off until the owner turns on REMINDERS in the menu, which is when macOS asks for permission. If it's refused, the panel shows `NOTIFICATIONS BLOCKED` with RETRY. Two notifications:
+
+- **Plug in before 2PM:** on battery, the plan says a busy stretch is coming, and the charge is below that stretch's usual need plus 10 points (never asked for at 90% or above, or at the limit). Checked whenever the plan is refreshed. At most once in 12 hours, and not while the display is asleep. Never while learning or in OFF.
+- **Topped up:** a top up reached 100%.
+
+Probed 2026-12-13: an ad-hoc signed app can send notifications from `/Applications` but is refused in a temporary folder, and permission survives an update.
+
 ---
 
 ## 6. Battery data (read-only)
@@ -211,7 +220,7 @@ It opens out of the menu bar icon and closes back into it with a genie effect (`
 
 Top to bottom:
 
-1. **Header:** name, an UPDATE button when there is one (§5.6), and a menu holding Launch at login, For the Nerds (§5.3) and Quit.
+1. **Header:** name, an UPDATE button when there is one (§5.6), and a menu holding Launch at login, Reminders (§5.7), For the Nerds (§5.3) and Quit.
 2. **Scene:** the rooftop with VOLT. Problems appear as a red banner across its lower edge, with RETRY where that can help.
 3. **Readout:** charge in large pixel digits, the status label, and the limit.
 4. **Meter:** 20 segments filled to the exact charge, a white line at the limit, stripes beyond it.
@@ -252,10 +261,11 @@ pixelcap/
 ├── Design/                      # approved concepts and original artwork
 ├── Sources/
 │   ├── PixelCapCore/            # LimitPlanner, UsageHistory, LimitPolicy (modes, top up),
-│   │                            # Settings, BatteryInfo, StatusLabel, MenuBarIconModel, PanelScene, Update
+│   │                            # Settings, BatteryInfo, StatusLabel, MenuBarIconModel, PanelScene, Update,
+│   │                            # Reminder
 │   ├── PixelCapBridge/          # PowerUIClient.m, SMCRead.c, include/
 │   └── PixelCap/                # PixelCapApp, AppModel, PowerUILimiter, BatteryReader,
-│                                # Stores, Updater, UI/
+│                                # Stores, Updater, Notifier, UI/
 ├── Resources/                   # Info.plist, Fonts/, Art/, OFL.txt
 ├── Tests/                       # PixelCapCoreTests, PixelCapAppTests (stores, restore, icon, screenshots)
 ├── Scripts/                     # make-app.sh, make-icons.sh, draw-icon.swift, make-dmg.sh, make-update.sh, sign-update.swift, uninstall.sh
@@ -280,6 +290,7 @@ Bundle ID `com.pixelcap.app`. Minimum macOS 26.4, where the charge limit first s
 | `StatusLabel` | all five states and their boundaries |
 | `PanelScene` | both sides of 07:00 and 19:00, time zones, clock changes, every pose |
 | `Update` | version order; GitHub replies, good and bad; forged, damaged and missing signatures |
+| `Reminder` | busy, quiet and learning days; on power; OFF and manual limits; charge thresholds; once in 12 hours; real history |
 | `MenuBarIconModel` | bars at 0, 1, 24, 25, 50, 99, 100; bolt and lock |
 
 ### 9.2 Manual checklist (walk the owner through it)
@@ -325,7 +336,7 @@ macOS may occasionally charge to 100% to recalibrate, and may drain down to a ne
 
 ## 12. Out of scope for v1
 
-Intel Macs; macOS before 26.4; limits below 80%; cutting adapter power or forced discharge; calendar or location signals; hand-made schedules; notifications; installing updates without asking; App Store; localization; other themes.
+Intel Macs; macOS before 26.4; limits below 80%; cutting adapter power or forced discharge; calendar or location signals; hand-made schedules; installing updates without asking; App Store; localization; other themes.
 
 ---
 

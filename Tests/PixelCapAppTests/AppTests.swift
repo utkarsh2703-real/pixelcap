@@ -168,7 +168,7 @@ import Testing
         var log: [String] = []
         let actions = PanelActions(
             select: { log.append($0.rawValue) }, step: { log.append("step \($0)") }, topUp: { log.append("top up") },
-            login: { log.append("login") }, retry: { log.append("retry") }, update: { log.append("update") }, quit: { log.append("quit") })
+            login: { log.append("login") }, reminders: { log.append("reminders") }, retry: { log.append("retry") }, update: { log.append("update") }, quit: { log.append("quit") })
         let state = PanelState(mode: .manual, limit: 85, reason: "", toppingUp: false, launchAtLogin: false, problem: .limitNotSet, insight: insight, charts: sampleCharts, update: .available("1.0.0"))
         let panel = PanelWindow(rootView: PanelView(state: state, actions: actions))
         panel.show(below: NSRect(x: 600, y: 876, width: 20, height: 24), visible: NSRect(x: 0, y: 0, width: 1440, height: 900), animated: false)
@@ -198,8 +198,9 @@ import Testing
         log = []
         try await click(284, 22)   // open the menu
         try await click(200, 68)   // launch at login
-        try await click(200, 142)  // quit
-        #expect(log == ["login", "quit"])
+        try await click(200, 100)  // reminders
+        try await click(200, 174)  // quit
+        #expect(log == ["login", "reminders", "quit"])
         log = []
         try await click(40, 409)   // outside the menu: closes it without pressing AUTO
         #expect(log.isEmpty)
@@ -207,7 +208,7 @@ import Testing
         #expect(log == ["auto"])
         log = []
         try await click(284, 22)
-        try await click(200, 100)  // for the nerds
+        try await click(200, 132)  // for the nerds
         try await click(66, 409)   // AUTO isn't on that page
         try await click(230, 141)  // graphs
         #expect(log.isEmpty)
@@ -216,7 +217,7 @@ import Testing
         #expect(log == ["auto"])
         // Closing the panel goes back to the main page.
         try await click(284, 22)
-        try await click(200, 100)
+        try await click(200, 132)
         panel.hide(animated: false)
         panel.show(below: NSRect(x: 600, y: 876, width: 20, height: 24), visible: NSRect(x: 0, y: 0, width: 1440, height: 900), animated: false)
         try await Task.sleep(for: .milliseconds(200))
@@ -289,7 +290,7 @@ import Testing
             PanelView(state: state(71, .charging, .manual, 80, temperature: 41.2, daypart: .day)),
         ], [
             PanelView(state: state(100, .full, .manual, 100, daypart: .day)),
-            PanelView(state: state(90, .charging, .auto, 100, topUp: true, problem: .limitNotSet)),
+            PanelView(state: state(90, .charging, .auto, 100, topUp: true, problem: .reminders)),
             PanelView(state: state(100, .onBattery, .auto, 80, "LEARNING 6/10 DAYS", daypart: .day), menuOpen: true),
             PanelView(state: PanelState(mode: .auto, limit: 80, reason: "LEARNING 0/10 DAYS", toppingUp: false, launchAtLogin: false, problem: .unsupported)),
         ]]

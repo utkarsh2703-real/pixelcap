@@ -21,6 +21,9 @@ public struct Settings: Codable, Equatable, Sendable {
     /// Whether Apple's Optimized Battery Charging was on before PixelCap took
     /// control. `nil` means PixelCap isn't in control and has nothing to undo.
     public var savedOptimizedCharging: Bool?
+    /// Optional so that settings saved before reminders existed still load.
+    public var reminders: Bool?
+    public var lastPlugInReminder: Date?
 
     public enum Invalid: Error, Equatable { case limit(Int), version(Int) }
 

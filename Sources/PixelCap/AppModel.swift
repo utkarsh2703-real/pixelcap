@@ -110,8 +110,25 @@ final class AppModel: ObservableObject {
         launchAtLogin = SMAppService.mainApp.status == .enabled
     }
 
+    func toggleReminders() {
+        if settings.reminders == true {
+            settings.reminders = false
+            return save()
+        }
+        Task {
+            if await Notifier.allow() {
+                settings.reminders = true
+                problem = nil
+                save()
+            } else {
+                problem = .reminders
+            }
+        }
+    }
+
     func retry() {
         if problem == .update { return installUpdate() }
+        if problem == .reminders { return toggleReminders() }
         problem = nil
         commit()
     }
@@ -180,7 +197,20 @@ final class AppModel: ObservableObject {
             insight = LimitPlanner.explain(history: history, now: .now, calendar: .current)
             charts = UsageCharts(history: history, now: .now, calendar: .current)
             apply(LimitPolicy.target(settings, planned: plan.limit))
+            remindToPlugIn(now)
         }
+        if topUpEnded, now.onAC, now.percent >= 100, settings.reminders == true { Notifier.send(.toppedUp) }
+    }
+
+    /// Only called with a fresh plan, so the time it mentions is still ahead.
+    private func remindToPlugIn(_ battery: BatteryInfo) {
+        guard settings.reminders == true, Notifier.ownerCanSee,
+              let reminder = Reminder.plugIn(insight, battery: battery, target: LimitPolicy.target(settings, planned: plan.limit),
+                                             lastSent: settings.lastPlugInReminder, now: .now, calendar: .current)
+        else { return }
+        Notifier.send(reminder)
+        settings.lastPlugInReminder = .now
+        save()
     }
 
     private func remember(_ battery: BatteryInfo) {
@@ -266,6 +296,7 @@ final class AppModel: ObservableObject {
             reason: plan.text,
             toppingUp: settings.topUp != nil,
             launchAtLogin: launchAtLogin,
+            reminders: settings.reminders == true,
             problem: problem,
             daypart: daypart,
             insight: insight,
