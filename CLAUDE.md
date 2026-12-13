@@ -152,6 +152,8 @@ The 12-hour window means the limit rises the evening before a busy morning, sinc
 
 **For the Nerds.** `LimitPlanner.explain` returns the working behind the plan, and the menu's FOR THE NERDS page shows it: stretches recorded, biggest drop, days seen of each type, usual need, weekday routine, reserve and AUTO's pick. Needs show `--` while learning. The planner is statistics, not a neural network, and the page says so.
 
+Its GRAPHS tab (`UsageCharts`) covers the last 28 days, finished stretches only: the biggest drop each day, the average of those by weekday, and how often the Mac is unplugged at each hour. A dashed line at 60% marks where a drop needs more than an 80% limit. Days not recorded leave a gap; recorded days without unplugged use show a stub. Pointing at a bar shows its value.
+
 ### 5.4 Quit and uninstall
 
 - **Quit keeps the limit on.** In AUTO, or during a top up, set the limit to 80 (AUTO) or the manual value first, so the Mac isn't left at 100% with nothing managing it.
@@ -258,7 +260,7 @@ Bundle ID `com.pixelcap.app`. Minimum macOS 26.4, where the charge limit first s
 | Area | Must cover |
 |---|---|
 | `LimitPlanner` | learning thresholds (9/10 weekdays, 3/4 weekend days); no unplugged use → 80; light, heavy and extreme days; rounding and clamping; the For the Nerds numbers; one outlier day doesn't force 100; weekly routines starting, stopping and happening only once; a six-week simulation; evening before a busy morning; Friday, Saturday and Sunday evenings; daylight-saving change; reason text |
-| `UsageHistory` | session start and end; gaps while not running; clock moving backwards; 8-week pruning |
+| `UsageHistory` | session start and end; gaps while not running; clock moving backwards; 8-week pruning; the graphs, with gaps, midnight and no history |
 | `LimitPolicy` | each mode; top up start, finish, cancel and unplug; quit target in each mode; saving and restoring Optimized Charging |
 | `Settings` | defaults; valid and invalid limits; corrupt and missing files; round trip |
 | `BatteryInfo` | complete, missing and malformed input |
@@ -309,7 +311,7 @@ macOS may occasionally charge to 100% to recalibrate, and may drain down to a ne
 
 ## 12. Out of scope for v1
 
-Intel Macs; macOS before 26.4; limits below 80%; cutting adapter power or forced discharge; calendar or location signals; hand-made schedules; history charts; notifications; auto-update; App Store; localization; other themes.
+Intel Macs; macOS before 26.4; limits below 80%; cutting adapter power or forced discharge; calendar or location signals; hand-made schedules; notifications; auto-update; App Store; localization; other themes.
 
 ---
 

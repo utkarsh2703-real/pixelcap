@@ -3,33 +3,47 @@ import SwiftUI
 
 /// How AUTO learns, with the numbers it's working from right now.
 struct NerdsView: View {
+    enum Page: String, CaseIterable { case numbers, graphs }
+
     var insight: Insight
+    var charts: UsageCharts?
     var glow: Glow
+    @State var page = Page.numbers
     var back: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
-            VStack(alignment: .leading, spacing: 0) {
-                note("NO NEURAL NET. JUST YOUR PAST DAYS AND SOME MATHS.")
-                step("1 WATCH")
-                row("UNPLUGGED STRETCHES") { number("\(insight.stretches)") }
-                row("BIGGEST DROP") { number(percent(insight.biggestDrop)) }
-                step("2 COMPARE")
-                days("WEEKDAYS", insight.weekdays, of: LimitPlanner.weekdaysNeeded)
-                days("WEEKEND DAYS", insight.weekendDays, of: LimitPlanner.weekendDaysNeeded)
-                step("3 DECIDE")
-                row("MOST DAYS USE") { number(percent(insight.usual)) }
-                row("\(insight.dayName) ROUTINE") { number(percent(insight.routine)) }
-                row("SAFETY RESERVE") { number(percent(LimitPlanner.reserve)) }
-                row("AUTO'S PICK", highlighted: true) { number(percent(insight.plan.limit)) }
-                Spacer(minLength: 0)
-                note("IT LOOKS 12 HOURS AHEAD. NOTHING LEAVES THIS MAC.")
+            PixelTabs(items: Page.allCases, selected: page, title: { $0.rawValue.uppercased() }, glow: glow) { page = $0 }
+                .padding(.horizontal, 20)
+            switch page {
+            case .numbers: numbers
+            case .graphs: if let charts { GraphsPage(charts: charts, glow: glow) }
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 8)
-            .padding(.bottom, 20)
         }
+        .frame(maxHeight: .infinity, alignment: .top)
+    }
+
+    private var numbers: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            note("NO NEURAL NET. JUST YOUR PAST DAYS AND SOME MATHS.")
+            step("1 WATCH")
+            row("UNPLUGGED STRETCHES") { number("\(insight.stretches)") }
+            row("BIGGEST DROP") { number(percent(insight.biggestDrop)) }
+            step("2 COMPARE")
+            days("WEEKDAYS", insight.weekdays, of: LimitPlanner.weekdaysNeeded)
+            days("WEEKEND DAYS", insight.weekendDays, of: LimitPlanner.weekendDaysNeeded)
+            step("3 DECIDE")
+            row("MOST DAYS USE") { number(percent(insight.usual)) }
+            row("\(insight.dayName) ROUTINE") { number(percent(insight.routine)) }
+            row("SAFETY RESERVE") { number(percent(LimitPlanner.reserve)) }
+            row("AUTO'S PICK", highlighted: true) { number(percent(insight.plan.limit)) }
+            Spacer(minLength: 0)
+            note("IT LOOKS 12 HOURS AHEAD. NOTHING LEAVES THIS MAC.")
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 12)
+        .padding(.bottom, 16)
     }
 
     private var header: some View {

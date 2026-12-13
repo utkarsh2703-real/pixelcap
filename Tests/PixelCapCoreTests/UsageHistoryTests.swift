@@ -94,3 +94,35 @@ private func record(_ h: inout UsageHistory, _ percent: Int, _ onAC: Bool, _ dat
     h.version = 2
     #expect(UsageHistory.load(from: try JSONEncoder().encode(h)) == UsageHistory())
 }
+
+@Test func chartsTheLastFourWeeks() {
+    // Sunday 13 December 2026. The 12th wasn't recorded, and 15 November is too old.
+    func session(_ start: Date, _ end: Date, _ drop: Int) -> UnpluggedSession {
+        UnpluggedSession(start: start, end: end, startPercent: 100, endPercent: 100 - drop)
+    }
+    let h = UsageHistory(sessions: [
+        session(at(2026, 11, 15, 9), at(2026, 11, 15, 10), 90),
+        session(at(2026, 12, 1, 9, 30), at(2026, 12, 1, 11, 5), 40),
+        session(at(2026, 12, 1, 14), at(2026, 12, 1, 14, 20), 10),
+        session(at(2026, 12, 8, 23, 30), at(2026, 12, 9, 0, 10), 21),
+    ], days: ["2026-11-15", "2026-12-01", "2026-12-08", "2026-12-09", "2026-12-13"])
+    let charts = UsageCharts(history: h, now: at(2026, 12, 13, 12), calendar: newYork)
+
+    #expect(charts.days.count == 28)
+    #expect(charts.days.first == .init(label: "MON 16", drop: nil))
+    #expect(charts.days.last == .init(label: "SUN 13", drop: 0))
+    #expect(charts.days[26] == .init(label: "SAT 12", drop: nil))
+    // The biggest stretch, not the sum, on the day it started.
+    #expect(charts.days[15] == .init(label: "TUE 1", drop: 40))
+    #expect(charts.days[22].drop == 21 && charts.days[23].drop == 0)
+    #expect(charts.weekdays == [nil, 30, 0, nil, nil, nil, 0])
+    // Four recorded days, so one day is 25%. Midnight belongs to the next day.
+    let busy = [0, 9, 10, 11, 14, 23]
+    #expect(charts.hours == (0..<24).map { busy.contains($0) ? 25 : 0 })
+}
+
+@Test func chartsWithoutHistory() {
+    let charts = UsageCharts(history: UsageHistory(), now: at(2026, 12, 13), calendar: newYork)
+    #expect(charts.days.allSatisfy { $0.drop == nil })
+    #expect(charts.weekdays == [Int?](repeating: nil, count: 7) && charts.hours == [Int](repeating: 0, count: 24))
+}

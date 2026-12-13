@@ -106,11 +106,23 @@ struct ModeTabs: View {
     var select: (Mode) -> Void
 
     var body: some View {
+        PixelTabs(items: Mode.allCases, selected: mode, title: { $0.rawValue.uppercased() }, glow: glow, select: select)
+    }
+}
+
+struct PixelTabs<Item: Hashable>: View {
+    var items: [Item]
+    var selected: Item
+    var title: (Item) -> String
+    var glow: Glow
+    var select: (Item) -> Void
+
+    var body: some View {
         HStack(spacing: 0) {
-            ForEach(Mode.allCases, id: \.self) { item in
-                let selected = item == mode
+            ForEach(items, id: \.self) { item in
+                let selected = item == selected
                 Button { select(item) } label: {
-                    Text(item.rawValue.uppercased())
+                    Text(title(item))
                         .font(Theme.font(12))
                         .foregroundStyle(selected ? glow.main : Theme.textMuted)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)

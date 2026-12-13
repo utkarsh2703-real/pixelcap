@@ -23,6 +23,7 @@ struct PanelState {
     var problem: Problem?
     var daypart = Daypart.night
     var insight: Insight?
+    var charts: UsageCharts?
 
     var pose: Pose { Pose(battery: battery, temperature: temperature) }
 }
@@ -62,7 +63,7 @@ struct PanelView: View {
     var body: some View {
         Group {
             if nerdsOpen, let insight = state.insight {
-                NerdsView(insight: insight, glow: glow) { nerdsOpen = false }
+                NerdsView(insight: insight, charts: state.charts, glow: glow) { nerdsOpen = false }
             } else {
                 main
             }

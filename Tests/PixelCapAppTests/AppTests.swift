@@ -116,7 +116,7 @@ import Testing
         let actions = PanelActions(
             select: { log.append($0.rawValue) }, step: { log.append("step \($0)") }, topUp: { log.append("top up") },
             login: { log.append("login") }, retry: { log.append("retry") }, quit: { log.append("quit") })
-        let state = PanelState(mode: .manual, limit: 85, reason: "", toppingUp: false, launchAtLogin: false, problem: .limitNotSet, insight: insight)
+        let state = PanelState(mode: .manual, limit: 85, reason: "", toppingUp: false, launchAtLogin: false, problem: .limitNotSet, insight: insight, charts: sampleCharts)
         let panel = PanelWindow(rootView: PanelView(state: state, actions: actions))
         panel.show(below: NSRect(x: 600, y: 876, width: 20, height: 24), visible: NSRect(x: 0, y: 0, width: 1440, height: 900), animated: false)
         defer { panel.orderOut(nil) }
@@ -153,6 +153,7 @@ import Testing
         try await click(284, 22)
         try await click(200, 100)  // for the nerds
         try await click(66, 409)   // AUTO isn't on that page
+        try await click(230, 62)   // graphs
         #expect(log.isEmpty)
         try await click(26, 22)    // back
         try await click(66, 409)
@@ -165,6 +166,23 @@ import Testing
         try await Task.sleep(for: .milliseconds(200))
         try await click(66, 409)
         #expect(log == ["auto", "auto"])
+    }
+
+    /// Four made-up weeks: quiet mornings, heavy Wednesday afternoons, one gap.
+    private var sampleCharts: UsageCharts {
+        let calendar = Calendar.current
+        var days: [String] = [], sessions: [UnpluggedSession] = []
+        for ago in 0..<28 where ago != 12 && ago != 13 {
+            let day = calendar.startOfDay(for: calendar.date(byAdding: .day, value: -ago, to: .now)!)
+            let parts = calendar.dateComponents([.year, .month, .day, .weekday], from: day)
+            days.append(String(format: "%04d-%02d-%02d", parts.year!, parts.month!, parts.day!))
+            if ago % 9 == 4 { continue }
+            let heavy = parts.weekday == 4
+            let start = day.addingTimeInterval(Double(heavy ? 13 : 9 + ago % 4) * 3600)
+            sessions.append(UnpluggedSession(start: start, end: start.addingTimeInterval(Double(heavy ? 5 : 2 + ago % 3) * 3600),
+                                             startPercent: 100, endPercent: 100 - (heavy ? 72 + ago % 8 : 18 + ago * 7 % 30)))
+        }
+        return UsageCharts(history: UsageHistory(sessions: sessions, days: days), now: .now, calendar: calendar)
     }
 
     private var insight: Insight { LimitPlanner.explain(history: UsageHistory(), now: .now, calendar: .current) }
@@ -233,6 +251,12 @@ import Testing
         let nerds = HStack(spacing: 24) {
             NerdsView(insight: insight, glow: Glow(.holding)) {}.frame(width: 320, height: 516).background(Theme.bg)
             NerdsView(insight: ready, glow: Glow(.charging)) {}.frame(width: 320, height: 516).background(Theme.bg)
+            NerdsView(insight: ready, charts: UsageCharts(history: UsageHistory(), now: .now, calendar: .current), glow: Glow(.holding), page: .graphs) {}
+                .frame(width: 320, height: 516).background(Theme.bg)
+            NerdsView(insight: ready, charts: sampleCharts, glow: Glow(.charging), page: .graphs) {}
+                .frame(width: 320, height: 516).background(Theme.bg)
+            BarChart(title: "DAILY DROP", bars: sampleCharts.days.map { .init(label: $0.label, value: $0.drop) }, ticks: [], line: 60, glow: Glow(.hot), hovered: 9)
+                .padding(20).background(Theme.bg)
         }
         try write(nerds, to: folder.appending(path: "nerds.png"), scale: 2)
 

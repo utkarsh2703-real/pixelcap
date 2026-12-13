@@ -90,3 +90,58 @@ public struct UsageHistory: Codable, Equatable, Sendable {
         return decoded
     }
 }
+
+/// The last four weeks of history, shaped for the graphs. Finished stretches only.
+public struct UsageCharts: Equatable, Sendable {
+    public struct Day: Equatable, Sendable {
+        /// Such as "TUE 9".
+        public var label: String
+        /// The most battery one stretch used that day; nil if PixelCap wasn't running.
+        public var drop: Int?
+    }
+
+    static let dayCount = 28
+
+    /// Oldest first, ending today.
+    public var days: [Day] = []
+    /// Average of `drop` for each day of the week, Monday first.
+    public var weekdays: [Int?] = []
+    /// For each hour, the percentage of recorded days with unplugged time in it.
+    public var hours: [Int] = []
+
+    public init(history: UsageHistory, now: Date, calendar: Calendar) {
+        let recorded = Set(history.days)
+        var drops: [String: Int] = [:]
+        var unplugged: [String: Set<Int>] = [:]
+        for session in history.sessions {
+            drops[UsageHistory.dayKey(session.start, calendar), default: 0].raise(to: session.drop)
+            var time = session.start
+            while time <= session.end {
+                unplugged[UsageHistory.dayKey(time, calendar), default: []].insert(calendar.component(.hour, from: time))
+                guard let hour = calendar.dateInterval(of: .hour, for: time) else { break }
+                time = hour.end
+            }
+        }
+
+        var byWeekday = [[Int]](repeating: [], count: 7)
+        var hourCounts = [Int](repeating: 0, count: 24)
+        var recordedCount = 0
+        for ago in (0..<Self.dayCount).reversed() {
+            guard let date = calendar.date(byAdding: .day, value: -ago, to: now) else { continue }
+            let key = UsageHistory.dayKey(date, calendar)
+            let weekday = calendar.component(.weekday, from: date)
+            let drop = recorded.contains(key) ? drops[key] ?? 0 : nil
+            days.append(Day(label: "\(LimitPlanner.dayNames[weekday - 1].prefix(3)) \(calendar.component(.day, from: date))", drop: drop))
+            guard let drop else { continue }
+            recordedCount += 1
+            byWeekday[(weekday + 5) % 7].append(drop)
+            for hour in unplugged[key] ?? [] { hourCounts[hour] += 1 }
+        }
+        weekdays = byWeekday.map { $0.isEmpty ? nil : $0.reduce(0, +) / $0.count }
+        hours = hourCounts.map { recordedCount == 0 ? 0 : $0 * 100 / recordedCount }
+    }
+}
+
+private extension Int {
+    mutating func raise(to other: Int) { self = Swift.max(self, other) }
+}
