@@ -1,4 +1,5 @@
 import AppKit
+import CryptoKit
 import PixelCapCore
 import SwiftUI
 import Testing
@@ -41,6 +42,58 @@ import Testing
         #expect(limiter.state == LimiterState(limit: 100, limitOn: false, optimizedOn: true))
         #expect(stores.loadSettings().mode == .off)
         #expect(stores.loadSettings().savedOptimizedCharging == nil)
+    }
+
+    /// Installs real signed archives over a real app bundle, from disk.
+    @Test func updaterOnlyInstallsGenuineNewerVersions() async throws {
+        let files = FileManager.default
+        let folder = files.temporaryDirectory.appending(path: "PixelCapUpdate-\(UUID().uuidString)")
+        defer { try? files.removeItem(at: folder) }
+        func tool(_ path: String, _ arguments: String...) throws {
+            let process = Process()
+            process.executableURL = URL(filePath: path)
+            process.arguments = arguments
+            process.standardError = FileHandle.nullDevice
+            try process.run()
+            process.waitUntilExit()
+            try #require(process.terminationStatus == 0)
+        }
+        func makeApp(_ version: String, in name: String, id: String = "com.pixelcap.app") throws -> URL {
+            let app = folder.appending(path: "\(name)/PixelCap.app")
+            try files.createDirectory(at: app.appending(path: "Contents/MacOS"), withIntermediateDirectories: true)
+            try files.copyItem(atPath: "/usr/bin/true", toPath: app.appending(path: "Contents/MacOS/PixelCap").path)
+            let info: NSDictionary = ["CFBundleIdentifier": id, "CFBundleShortVersionString": version, "CFBundleExecutable": "PixelCap", "CFBundlePackageType": "APPL"]
+            try info.write(to: app.appending(path: "Contents/Info.plist"))
+            try tool("/usr/bin/codesign", "--force", "--sign", "-", app.path)
+            return app
+        }
+        let key = Curve25519.Signing.PrivateKey()
+        func publish(_ app: URL, as version: String, signedBy signer: Curve25519.Signing.PrivateKey) throws -> Release {
+            let zip = app.deletingLastPathComponent().appending(path: "app.zip")
+            try tool("/usr/bin/ditto", "-c", "-k", "--keepParent", app.path, zip.path)
+            let signature = zip.appendingPathExtension("sig")
+            try Data(signer.signature(for: Data(contentsOf: zip)).base64EncodedString().utf8).write(to: signature)
+            return Release(version: try #require(AppVersion(version)), archive: zip, signature: signature)
+        }
+        let installed = try makeApp("1.0.0", in: "installed")
+        func installedVersion() -> String? {
+            NSDictionary(contentsOf: installed.appending(path: "Contents/Info.plist"))?["CFBundleShortVersionString"] as? String
+        }
+        let updater = Updater(feed: folder, publicKey: key.publicKey.rawRepresentation.base64EncodedString(), current: try #require(AppVersion("1.0.0")))
+
+        let forged = try publish(makeApp("1.1.0", in: "forged"), as: "1.1.0", signedBy: Curve25519.Signing.PrivateKey())
+        await #expect(throws: Updater.Failure.self) { try await updater.install(forged, over: installed) }
+        let relabelled = try publish(makeApp("0.9.0", in: "relabelled"), as: "1.1.0", signedBy: key)
+        await #expect(throws: Updater.Failure.self) { try await updater.install(relabelled, over: installed) }
+        let older = try publish(makeApp("0.9.0", in: "older"), as: "0.9.0", signedBy: key)
+        await #expect(throws: Updater.Failure.self) { try await updater.install(older, over: installed) }
+        let stranger = try publish(makeApp("1.1.0", in: "stranger", id: "com.example.other"), as: "1.1.0", signedBy: key)
+        await #expect(throws: Updater.Failure.self) { try await updater.install(stranger, over: installed) }
+        #expect(installedVersion() == "1.0.0")
+
+        try await updater.install(publish(makeApp("1.1.0", in: "genuine"), as: "1.1.0", signedBy: key), over: installed)
+        #expect(installedVersion() == "1.1.0")
+        try tool("/usr/bin/codesign", "--verify", "--strict", installed.path)
     }
 
     @Test func menuBarIconGrid() {
@@ -115,8 +168,8 @@ import Testing
         var log: [String] = []
         let actions = PanelActions(
             select: { log.append($0.rawValue) }, step: { log.append("step \($0)") }, topUp: { log.append("top up") },
-            login: { log.append("login") }, retry: { log.append("retry") }, quit: { log.append("quit") })
-        let state = PanelState(mode: .manual, limit: 85, reason: "", toppingUp: false, launchAtLogin: false, problem: .limitNotSet, insight: insight, charts: sampleCharts)
+            login: { log.append("login") }, retry: { log.append("retry") }, update: { log.append("update") }, quit: { log.append("quit") })
+        let state = PanelState(mode: .manual, limit: 85, reason: "", toppingUp: false, launchAtLogin: false, problem: .limitNotSet, insight: insight, charts: sampleCharts, update: .available("1.0.0"))
         let panel = PanelWindow(rootView: PanelView(state: state, actions: actions))
         panel.show(below: NSRect(x: 600, y: 876, width: 20, height: 24), visible: NSRect(x: 0, y: 0, width: 1440, height: 900), animated: false)
         defer { panel.orderOut(nil) }
@@ -139,6 +192,9 @@ import Testing
         try await click(160, 466)  // top up
         try await click(280, 180)  // retry
         #expect(log == ["auto", "manual", "off", "step -1", "step 1", "top up", "retry"])
+        log = []
+        try await click(230, 22)   // update
+        #expect(log == ["update"])
         log = []
         try await click(284, 22)   // open the menu
         try await click(200, 68)   // launch at login
@@ -218,18 +274,18 @@ import Testing
         Art.folder = resources.appending(path: "Art")
         let folder = URL(filePath: ProcessInfo.processInfo.environment["PIXELCAP_SNAPSHOTS"]!)
         func state(_ percent: Int, _ status: StatusLabel, _ mode: Mode, _ limit: Int?, _ reason: String = "", temperature: Double = 31.5,
-                   topUp: Bool = false, problem: PanelState.Problem? = nil, daypart: Daypart = .night) -> PanelState {
+                   topUp: Bool = false, problem: PanelState.Problem? = nil, daypart: Daypart = .night, update: PanelState.Update? = nil) -> PanelState {
             PanelState(battery: BatteryInfo(percent: percent, onAC: status != .onBattery, isCharging: status == .charging), status: status,
                        health: 89, cycles: 340, temperature: temperature, mode: mode, limit: limit, reason: reason,
-                       toppingUp: topUp, launchAtLogin: true, problem: problem, daypart: daypart)
+                       toppingUp: topUp, launchAtLogin: true, problem: problem, daypart: daypart, update: update)
         }
         let enough = "80% IS ENOUGH TODAY"
         try write(PanelView(state: state(80, .holding, .auto, 80, enough, daypart: .day)), to: folder.appending(path: "day.png"), scale: 2)
         try write(PanelView(state: state(80, .holding, .auto, 80, enough, daypart: .night)), to: folder.appending(path: "night.png"), scale: 2)
         let rows: [[PanelView]] = [[
             PanelView(state: state(62, .charging, .auto, 95, "95% - BUSY FROM 12PM", daypart: .day)),
-            PanelView(state: state(84, .holding, .manual, 85)),
-            PanelView(state: state(15, .onBattery, .off, nil)),
+            PanelView(state: state(84, .holding, .manual, 85, update: .available("1.0.0"))),
+            PanelView(state: state(15, .onBattery, .off, nil, update: .installing)),
             PanelView(state: state(71, .charging, .manual, 80, temperature: 41.2, daypart: .day)),
         ], [
             PanelView(state: state(100, .full, .manual, 100, daypart: .day)),

@@ -8,7 +8,10 @@ struct PanelState {
         case limitNotSet = "COULDN'T SET LIMIT"
         case loginItem = "COULDN'T CHANGE LOGIN"
         case storage = "COULDN'T SAVE SETTINGS"
+        case update = "COULDN'T UPDATE"
     }
+
+    enum Update: Equatable { case available(String), installing }
 
     var battery: BatteryInfo?
     var status: StatusLabel?
@@ -24,6 +27,7 @@ struct PanelState {
     var daypart = Daypart.night
     var insight: Insight?
     var charts: UsageCharts?
+    var update: Update?
 
     var pose: Pose { Pose(battery: battery, temperature: temperature) }
 }
@@ -34,6 +38,7 @@ struct PanelActions {
     var topUp: () -> Void = {}
     var login: () -> Void = {}
     var retry: () -> Void = {}
+    var update: () -> Void = {}
     var quit: () -> Void = {}
 }
 
@@ -47,6 +52,7 @@ struct LivePanel: View {
             topUp: model.toggleTopUp,
             login: model.toggleLaunchAtLogin,
             retry: model.retry,
+            update: model.installUpdate,
             quit: { NSApp.terminate(nil) }))
     }
 }
@@ -101,6 +107,7 @@ struct PanelView: View {
             Bolt().fill(glow.main).frame(width: 13, height: 18)
             Text("PIXELCAP").font(Theme.font(16, bold: true)).tracking(-1).foregroundStyle(Theme.text)
             Spacer()
+            updateButton
             Button { menuOpen.toggle() } label: {
                 PixelArt(rows: ["##..##..##", "##..##..##"], cell: 3)
                     .foregroundStyle(menuOpen ? glow.main : Theme.textMuted)
@@ -112,6 +119,25 @@ struct PanelView: View {
         .padding(.leading, 18)
         .padding(.trailing, 14)
         .frame(height: 44)
+    }
+
+    @ViewBuilder private var updateButton: some View {
+        switch state.update {
+        case let .available(version):
+            Button(action: actions.update) {
+                Text("UPDATE").font(Theme.font(12, bold: true)).foregroundStyle(Theme.ink)
+                    .padding(.horizontal, 8)
+                    .frame(height: 28)
+                    .background(glow.main)
+            }
+            .buttonStyle(PressDown())
+            .accessibilityLabel("Update to version \(version)")
+            .help("Update to \(version)")
+        case .installing:
+            Text("UPDATING").font(Theme.font(12)).foregroundStyle(glow.main)
+        case nil:
+            EmptyView()
+        }
     }
 
     private var menu: some View {

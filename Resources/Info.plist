@@ -13,6 +13,8 @@
 	<key>LSMultipleInstancesProhibited</key><true/>
 	<key>LSUIElement</key><true/>
 	<key>ATSApplicationFontsPath</key><string>Fonts</string>
+	<key>PixelCapUpdateFeed</key><string>https://api.github.com/repos/utkarsh2703-real/pixelcap/releases/latest</string>
+	<key>PixelCapUpdateKey</key><string>9iYB/lfPtpc6feS0E5fOHhRx6NsO34pHecIFqSgWtdA=</string>
 	<key>NSHumanReadableCopyright</key><string>MIT License. Silkscreen font: SIL OFL 1.1.</string>
 </dict>
 </plist>

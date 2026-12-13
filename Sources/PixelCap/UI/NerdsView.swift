@@ -39,7 +39,7 @@ struct NerdsView: View {
             row("SAFETY RESERVE") { number(percent(LimitPlanner.reserve)) }
             row("AUTO'S PICK", highlighted: true) { number(percent(insight.plan.limit)) }
             Spacer(minLength: 0)
-            note("IT LOOKS 12 HOURS AHEAD. NOTHING LEAVES THIS MAC.")
+            note("IT LOOKS 12 HOURS AHEAD. YOUR HISTORY STAYS HERE.")
         }
         .padding(.horizontal, 20)
         .padding(.top, 12)

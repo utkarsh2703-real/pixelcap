@@ -30,7 +30,7 @@ If one fails: `Mx failed: <what happened>. Find the root cause, fix only that, r
 5. **Probe first.** Confirm OS and hardware behaviour on this Mac with a read-only check before depending on it.
 6. **Safety.** Turning the limit off or uninstalling must restore normal charging. If macOS's interface is missing or has changed, do nothing and show `UNSUPPORTED`.
 7. **Licensing.** PixelCap is MIT. `charlie0129/batt` is **GPL-2.0**: learn from its behaviour, never copy its code.
-8. **Privacy.** Usage history stays on this Mac. The app makes no network requests.
+8. **Privacy.** Usage history stays on this Mac. The only network requests are the updater's (§5.6), to GitHub, and they carry nothing about the owner or the battery.
 9. **Git.** One clear commit per milestone or logical step. No secrets in git. Push to `main` only after tests pass.
 
 ---
@@ -84,7 +84,8 @@ PixelCap.app (LSUIElement)
      AppModel ──► LimitPlanner, UsageHistory … (PixelCapCore, pure logic)
         ├──► PowerUILimiter ──► macOS PowerUIAgent   (sets the limit)
         ├──► BatteryReader  ──► IOKit, SMC read-only (charge, cycles, temp)
-        └──► Stores         ──► ~/Library/Application Support/PixelCap/
+        ├──► Stores         ──► ~/Library/Application Support/PixelCap/
+        └──► Updater        ──► GitHub Releases
 ```
 
 **Build:** Swift Package Manager with Command Line Tools. **Xcode isn't required.** `Scripts/make-app.sh` assembles the `.app` bundle and ad-hoc signs it. No asset catalogs.
@@ -164,6 +165,16 @@ Its GRAPHS tab (`UsageCharts`) covers the last 28 days, finished stretches only:
 
 JSON in `~/Library/Application Support/PixelCap/`: `settings.json` and `history.json`, each with a `version` field, written atomically. Missing or corrupt files fall back to defaults. Reject manual limits outside 80/85/90/95/100.
 
+### 5.6 Updates (`Updater.swift`)
+
+- Checks GitHub's latest release at launch and then daily, or hourly after a failure. A newer version puts an **UPDATE** button in the header. Nothing installs until the owner clicks it.
+- Each release carries `PixelCap-<version>.zip` and a `.sig`, an Ed25519 signature. The public key and feed address are in `Info.plist`.
+- Install only if the signature is valid and the app inside has our bundle ID, the promised version, a newer version than this one, and an intact code signature. Otherwise leave the app alone and show `COULDN'T UPDATE` with RETRY.
+- Then swap the app, quit as in §5.4 (but keep a running top up), and reopen.
+- The private key is in the owner's login Keychain as `PixelCap update key` and in the GitHub secret `PIXELCAP_UPDATE_KEY`. Never in git. If it's lost, installed copies can't update themselves.
+
+Rehearsed on this Mac 2026-12-13 from a local server: a copy in `/Applications` replaced itself without a macOS prompt and reopened in about a second.
+
 ---
 
 ## 6. Battery data (read-only)
@@ -198,7 +209,7 @@ It opens out of the menu bar icon and closes back into it with a genie effect (`
 
 Top to bottom:
 
-1. **Header:** name, and a menu holding Launch at login, For the Nerds (§5.3) and Quit.
+1. **Header:** name, an UPDATE button when there is one (§5.6), and a menu holding Launch at login, For the Nerds (§5.3) and Quit.
 2. **Scene:** the rooftop with VOLT. Problems appear as a red banner across its lower edge, with RETRY where that can help.
 3. **Readout:** charge in large pixel digits, the status label, and the limit.
 4. **Meter:** 20 segments filled to the exact charge, a white line at the limit, stripes beyond it.
@@ -239,13 +250,13 @@ pixelcap/
 ├── Design/                      # approved concepts and original artwork
 ├── Sources/
 │   ├── PixelCapCore/            # LimitPlanner, UsageHistory, LimitPolicy (modes, top up),
-│   │                            # Settings, BatteryInfo, StatusLabel, MenuBarIconModel, PanelScene
+│   │                            # Settings, BatteryInfo, StatusLabel, MenuBarIconModel, PanelScene, Update
 │   ├── PixelCapBridge/          # PowerUIClient.m, SMCRead.c, include/
 │   └── PixelCap/                # PixelCapApp, AppModel, PowerUILimiter, BatteryReader,
-│                                # Stores, UI/
+│                                # Stores, Updater, UI/
 ├── Resources/                   # Info.plist, Fonts/, Art/, OFL.txt
 ├── Tests/                       # PixelCapCoreTests, PixelCapAppTests (stores, restore, icon, screenshots)
-├── Scripts/                     # make-app.sh, make-icons.sh, draw-icon.swift, make-dmg.sh, uninstall.sh
+├── Scripts/                     # make-app.sh, make-icons.sh, draw-icon.swift, make-dmg.sh, make-update.sh, sign-update.swift, uninstall.sh
 └── .github/workflows/           # ci.yml, release.yml
 ```
 
@@ -266,6 +277,7 @@ Bundle ID `com.pixelcap.app`. Minimum macOS 26.4, where the charge limit first s
 | `BatteryInfo` | complete, missing and malformed input |
 | `StatusLabel` | all five states and their boundaries |
 | `PanelScene` | both sides of 07:00 and 19:00, time zones, clock changes, every pose |
+| `Update` | version order; GitHub replies, good and bad; forged, damaged and missing signatures |
 | `MenuBarIconModel` | bars at 0, 1, 24, 25, 50, 99, 100; bolt and lock |
 
 ### 9.2 Manual checklist (walk the owner through it)
@@ -286,9 +298,9 @@ macOS may occasionally charge to 100% to recalibrate, and may drain down to a ne
 
 ## 10. CI and release
 
-- **Repo:** private GitHub repo `pixelcap`, created with `gh repo create pixelcap --private`.
+- **Repo:** GitHub repo `pixelcap`, public since 2026-12-13 so the app can fetch updates.
 - **`ci.yml`** (push and PR, `macos-15` or newer): `make test`, `make build`. Never touches the runner's charge settings.
-- **`release.yml`** (tag `v*`): build, ad-hoc sign, make the `.dmg` with `hdiutil`, attach it to the GitHub Release.
+- **`release.yml`** (tag `v*`): build, ad-hoc sign, make the `.dmg` with `hdiutil`, zip and sign the update, attach them all to the GitHub Release. Needs the `PIXELCAP_UPDATE_KEY` secret.
 - There is no paid Apple Developer account, so the app isn't notarized. The README explains approving it the first time in System Settings › Privacy & Security.
 
 ---
@@ -311,7 +323,7 @@ macOS may occasionally charge to 100% to recalibrate, and may drain down to a ne
 
 ## 12. Out of scope for v1
 
-Intel Macs; macOS before 26.4; limits below 80%; cutting adapter power or forced discharge; calendar or location signals; hand-made schedules; notifications; auto-update; App Store; localization; other themes.
+Intel Macs; macOS before 26.4; limits below 80%; cutting adapter power or forced discharge; calendar or location signals; hand-made schedules; notifications; installing updates without asking; App Store; localization; other themes.
 
 ---
 
