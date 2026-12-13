@@ -16,6 +16,12 @@ final class AppModel: ObservableObject {
     @Published private(set) var daypart = Daypart(at: .now, calendar: .autoupdatingCurrent)
 
     private var plan: Plan { insight.plan }
+    /// A newer version, ready to install.
+    @Published private(set) var update: Release?
+    @Published private(set) var updating = false
+
+    private let updater = Updater.standard()
+    private var nextUpdateCheck = Date.distantPast
     private let stores: Stores
     private let limiter: ChargeLimiting
     private let queue = DispatchQueue(label: "com.pixelcap.limiter")
@@ -105,8 +111,47 @@ final class AppModel: ObservableObject {
     }
 
     func retry() {
+        if problem == .update { return installUpdate() }
         problem = nil
         commit()
+    }
+
+    // MARK: Updates
+
+    /// Once a day, or hourly after a failure such as being offline.
+    private func checkForUpdate() {
+        guard let updater, update == nil, Date.now >= nextUpdateCheck else { return }
+        nextUpdateCheck = .now.addingTimeInterval(86400)
+        Task {
+            do {
+                update = try await updater.check()
+            } catch {
+                NSLog("PixelCap: update check failed: %@", String(describing: error))
+                nextUpdateCheck = .now.addingTimeInterval(3600)
+            }
+        }
+    }
+
+    /// Swaps in the new version and reopens as it.
+    func installUpdate() {
+        guard let updater, let update, !updating else { return }
+        updating = true
+        problem = nil
+        Task {
+            do {
+                try await updater.install(update, over: Bundle.main.bundleURL)
+                try Updater.reopenAfterQuit(Bundle.main.bundleURL)
+                // Not straight from this task: quitting waits for work on the main
+                // queue, which can't run until the task has finished.
+                RunLoop.main.perform { NSApp.terminate(nil) }
+            } catch {
+                NSLog("PixelCap: update failed: %@", String(describing: error))
+                updating = false
+                problem = .update
+                // The release may have been replaced; look again next time.
+                nextUpdateCheck = .now
+            }
+        }
     }
 
     // MARK: Sampling
@@ -115,6 +160,7 @@ final class AppModel: ObservableObject {
     /// matters has changed.
     func sample(recheck: Bool = false) {
         updateScene()
+        checkForUpdate()
         temperature = BatteryReader.temperature()
         cycles = BatteryReader.cycles()
         refreshHealth()
@@ -199,7 +245,8 @@ final class AppModel: ObservableObject {
     func prepareToQuit(_ done: @escaping @MainActor () -> Void) {
         quitting = true
         try? stores.save(history)
-        settings.topUp = nil
+        // An update reopens straight away, so a top up can carry on.
+        if !updating { settings.topUp = nil }
         save()
         apply(LimitPolicy.quitTarget(settings), then: done)
     }
@@ -222,7 +269,8 @@ final class AppModel: ObservableObject {
             problem: problem,
             daypart: daypart,
             insight: insight,
-            charts: charts
+            charts: charts,
+            update: updating ? .installing : update.map { .available("\($0.version)") }
         )
     }
 }

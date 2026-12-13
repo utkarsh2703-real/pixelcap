@@ -1,6 +1,6 @@
 VERSION ?= 0.0.0
 
-.PHONY: build test app dmg
+.PHONY: build test app dmg update
 
 build:
 	swift build
@@ -15,3 +15,6 @@ app:
 
 dmg: app
 	Scripts/make-dmg.sh $(VERSION)
+
+update: app
+	Scripts/make-update.sh $(VERSION)
