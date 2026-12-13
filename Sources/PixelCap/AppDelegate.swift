@@ -33,7 +33,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func togglePanel() {
-        if panel.isVisible { closePanel() } else { openPanel() }
+        if panel.isOpen { closePanel() } else { openPanel() }
     }
 
     private func openPanel() {
@@ -41,13 +41,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.sample()
         let anchor = window.convertToScreen(button.convert(button.bounds, to: nil))
         panel.show(below: anchor, visible: (window.screen ?? NSScreen.main)?.visibleFrame ?? anchor)
+        // The system owns the menu bar icon, so clicks on it look like clicks in
+        // another app. Leave those to togglePanel, or it would reopen the panel.
         clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
-            MainActor.assumeIsolated { self?.closePanel() }
+            MainActor.assumeIsolated {
+                guard let self, self.statusItem.button?.window?.frame.contains(NSEvent.mouseLocation) != true else { return }
+                self.closePanel()
+            }
         }
     }
 
     private func closePanel() {
-        panel.orderOut(nil)
+        panel.hide()
         if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }
         clickMonitor = nil
     }
@@ -63,33 +68,5 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Never hold up a shutdown if macOS doesn't answer.
         DispatchQueue.main.asyncAfter(deadline: .now() + 5, execute: reply)
         return .terminateLater
-    }
-}
-
-/// A borderless window, because the system's menu bar popover has rounded corners.
-@MainActor
-final class PanelWindow: NSPanel {
-    var onClose: () -> Void = {}
-    private let host: NSHostingView<AnyView>
-
-    init(rootView: some View) {
-        host = NSHostingView(rootView: AnyView(rootView))
-        super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
-        contentView = host
-        backgroundColor = NSColor(Theme.bg)
-        hasShadow = true
-        level = .popUpMenu
-        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        isReleasedWhenClosed = false
-    }
-
-    override var canBecomeKey: Bool { true }
-    override func cancelOperation(_: Any?) { onClose() }
-
-    func show(below anchor: NSRect, visible: NSRect) {
-        let size = host.fittingSize
-        let x = min(max(anchor.midX - size.width / 2, visible.minX + 8), visible.maxX - size.width - 8)
-        setFrame(NSRect(x: x.rounded(), y: (anchor.minY - size.height - 4).rounded(), width: size.width, height: size.height), display: true)
-        makeKeyAndOrderFront(nil)
     }
 }

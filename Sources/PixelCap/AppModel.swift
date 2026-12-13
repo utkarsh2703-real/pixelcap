@@ -6,7 +6,7 @@ import ServiceManagement
 final class AppModel: ObservableObject {
     @Published private(set) var settings: Settings
     @Published private(set) var battery: BatteryInfo?
-    @Published private(set) var plan: Plan
+    @Published private(set) var insight: Insight
     @Published private(set) var cycles: Int?
     @Published private(set) var health: Int?
     @Published private(set) var temperature: Double?
@@ -14,6 +14,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var launchAtLogin = false
     @Published private(set) var daypart = Daypart(at: .now, calendar: .autoupdatingCurrent)
 
+    private var plan: Plan { insight.plan }
     private let stores: Stores
     private let limiter: ChargeLimiting
     private let queue = DispatchQueue(label: "com.pixelcap.limiter")
@@ -29,7 +30,7 @@ final class AppModel: ObservableObject {
         self.limiter = limiter
         settings = stores.loadSettings()
         history = stores.loadHistory()
-        plan = LimitPlanner.plan(history: history, now: .now, calendar: .current)
+        insight = LimitPlanner.explain(history: history, now: .now, calendar: .current)
     }
 
     func start() {
@@ -128,7 +129,7 @@ final class AppModel: ObservableObject {
         }
         if recheck || plugChanged || topUpEnded || Date.now.timeIntervalSince(lastPlanned) >= 3600 {
             lastPlanned = .now
-            plan = LimitPlanner.plan(history: history, now: .now, calendar: .current)
+            insight = LimitPlanner.explain(history: history, now: .now, calendar: .current)
             apply(LimitPolicy.target(settings, planned: plan.limit))
         }
     }
@@ -216,7 +217,8 @@ final class AppModel: ObservableObject {
             toppingUp: settings.topUp != nil,
             launchAtLogin: launchAtLogin,
             problem: problem,
-            daypart: daypart
+            daypart: daypart,
+            insight: insight
         )
     }
 }
