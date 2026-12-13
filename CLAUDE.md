@@ -1,0 +1,335 @@
+# PixelCap — Build Spec v2
+
+PixelCap is a retro pixel-art macOS menu bar app that manages the MacBook's charge limit. It learns when the owner is away from the charger, keeps the limit at 80% when that's enough, and raises it (up to 100%) ahead of long unplugged stretches. The owner can always take over by hand.
+
+This file is the single source of truth and replaces v1. If something here is unclear or wrong for this machine, **stop and ask**. Do not guess.
+
+---
+
+## 0. Prompts to paste, one at a time
+
+| # | Prompt |
+|---|---|
+| 1 | `Read CLAUDE.md. Do M1 (repo + skeleton + CI) only. Show me the test output and stop.` |
+| 2 | `Do M2 (charge limit, plugged in) only. Walk me through the manual check, then stop.` |
+| 3 | `Do M3 (core logic + tests) only. Show the test output and stop.` |
+| 4 | `Do M4 (pixel UI) only. Show the test output and screenshots, then stop.` |
+| 5 | `Do M5 (auto mode, login, hardening) only. Walk me through the manual check, then stop.` |
+| 6 | `Do M6 (release) only. Tag v1.0.0, show me the release link, then stop.` |
+
+If one fails: `Mx failed: <what happened>. Find the root cause, fix only that, re-run its checks.`
+
+---
+
+## 1. Rules (non-negotiable)
+
+1. **Scope.** Do only the current milestone, and edit only the files it needs.
+2. **No extras.** Add no feature, dependency, setting or abstraction this spec doesn't ask for. Propose it and wait.
+3. **Tests.** Logic gets tests in the same milestone. `make test` must pass.
+4. **Verify before claiming.** Show the output that proves it works.
+5. **Probe first.** Confirm OS and hardware behaviour on this Mac with a read-only check before depending on it.
+6. **Safety.** Turning the limit off or uninstalling must restore normal charging. If macOS's interface is missing or has changed, do nothing and show `UNSUPPORTED`.
+7. **Licensing.** PixelCap is MIT. `charlie0129/batt` is **GPL-2.0**: learn from its behaviour, never copy its code.
+8. **Privacy.** Usage history stays on this Mac. The app makes no network requests.
+9. **Git.** One clear commit per milestone or logical step. No secrets in git. Push to `main` only after tests pass.
+
+---
+
+## 2. Definition of done (v1.0.0)
+
+- [ ] A real `PixelCap.app` in `/Applications`, installed from a `.dmg` on GitHub Releases.
+- [ ] No Dock icon, no admin password, no Shortcuts setup.
+- [ ] The menu bar shows a pixel battery with charge level and state.
+- [ ] Clicking it opens the pixel-art panel in §7.
+- [ ] **AUTO**, **MANUAL** and **OFF** modes work as described in §5.
+- [ ] The panel always says why the limit is what it is.
+- [ ] The limit survives sleep, quitting the app and a reboot.
+- [ ] OFF and uninstall restore normal charging.
+- [ ] Unit tests pass locally and in CI, and the checklist in §9 passes on the owner's Mac.
+
+---
+
+## 3. Facts established on this Mac (2026-12-12)
+
+MacBook, Apple M4 (`Mac16,13`), macOS 27.2.1 (26B131).
+
+| Fact | Evidence |
+|---|---|
+| v1's SMC keys (`CHTE`, `CH0B`, `CH0C`) are gone | probe returned "key not found" for each |
+| An unprivileged app can set macOS's own limit through `PowerUISmartChargeClient` | set 80, read back `limit=80, on=1`, then restored |
+| Allowed limits are 80, 85, 90, 95, 100 | `availableChargeLimitsWithError:` |
+| "Limit off" reads as `limit=100, on=0` | same test |
+| Optimized Battery Charging was on, and setting a limit didn't change that | same test |
+| `AppleSmartBattery` has no `Temperature` | `ioreg` |
+| SMC key `TB0T` (float, °C) reads battery temperature without root | read 31.5 |
+| `DesignCapacity` etc. are nested in `BatteryData` | `ioreg` |
+| macOS reports Maximum Capacity 89%; computing it from raw capacity gives 85% | `system_profiler SPPowerDataType` |
+| A `MenuBarExtra` app and Swift Testing both build with Command Line Tools alone | `swift build`, `swift test` |
+
+| Turning Optimized Battery Charging off and on again works without root | toggled, read back, restored |
+| The limit stays on after PixelCap quits, and `--restore` undoes everything | ran the built app, 2026-12-13 |
+
+**Not proven yet:** that charging physically stops at the limit while plugged in, and that the limit survives sleep and reboot.
+
+---
+
+## 4. Architecture
+
+One unprivileged app. PixelCap chooses the limit; macOS enforces it.
+
+```
+PixelCap.app (LSUIElement)
+  PanelView / menu bar icon (SwiftUI)
+        │
+     AppModel ──► LimitPlanner, UsageHistory … (PixelCapCore, pure logic)
+        ├──► PowerUILimiter ──► macOS PowerUIAgent   (sets the limit)
+        ├──► BatteryReader  ──► IOKit, SMC read-only (charge, cycles, temp)
+        └──► Stores         ──► ~/Library/Application Support/PixelCap/
+```
+
+**Build:** Swift Package Manager with Command Line Tools. **Xcode isn't required.** `Scripts/make-app.sh` assembles the `.app` bundle and ad-hoc signs it. No asset catalogs.
+
+| Target | Purpose |
+|---|---|
+| `PixelCapCore` | all decision logic, no hardware access, fully tested |
+| `PixelCapBridge` | small Objective-C/C layer: PowerUI client, SMC reads |
+| `PixelCap` | the app |
+| `PixelCapCoreTests` | Swift Testing |
+
+---
+
+## 5. Behaviour
+
+### 5.1 Modes
+
+| Mode | Limit |
+|---|---|
+| **AUTO** (default) | chosen by the planner (§5.3), 80–100% |
+| **MANUAL** | fixed by the owner: 80, 85, 90, 95 or 100 |
+| **OFF** | PixelCap's limit is removed and normal charging restored |
+
+**Top up to 100%** works in AUTO and MANUAL. It raises the limit to 100 until the battery reaches 100% or the Mac is unplugged after charging started, then returns to the mode's limit. Tapping it again cancels it.
+
+### 5.2 Setting the limit (`PowerUILimiter`)
+
+Implements `protocol ChargeLimiting`. Tests use a fake.
+
+- Load `/System/Library/PrivateFrameworks/PowerUI.framework` with `dlopen` and look up `PowerUISmartChargeClient`. Never link against it.
+- Before calling a method, check that it exists **and** that its type encoding matches the one expected. Otherwise report `UNSUPPORTED`.
+- Methods: `initWithClientName:`, `isMCLSupported`, `availableChargeLimitsWithError:`, `getMCLLimitWithError:`, `isMCLCurrentlyEnabled:`, `setMCLLimit:error:`, `disableMCL:`, `isSmartChargingCurrentlyEnabled:`, `enableSmartCharging:`, `disableSmartCharging:`.
+- A target of 100 means no cap: use `disableMCL:`. Any other target uses `setMCLLimit:error:`.
+- After every write, read the value back. A mismatch is an error shown in the panel.
+- Write only when the target differs from the current value.
+- **Optimized Battery Charging** also learns a routine and would compete with AUTO. When PixelCap first takes control, save whether it was on, then turn it off. On OFF or uninstall, restore the saved state. Verify this in M2.
+- Keep calls off the main thread.
+
+When PixelCap re-checks the limit: at launch, on wake, on plug or unplug, on any settings change, and hourly. If it was changed elsewhere, PixelCap reapplies its own target at the next check.
+
+### 5.3 The planner (AUTO)
+
+The signal is **battery used while unplugged**, not general activity. Heavy use at a desk while plugged in doesn't need a fuller battery.
+
+**Recording.** `UsageHistory` stores unplugged sessions `{start, end, startPercent, endPercent}` and the dates the app was running. Keep 8 weeks. If the app wasn't running and continuity can't be known, close the session at its last known sample.
+
+**Deciding.** `LimitPlanner` is a pure function of history, time and calendar:
+
+1. Take past days of the same type (weekday or weekend) from the last 4 weeks.
+2. If there are fewer than **10 weekdays** (or **4 weekend days**) recorded, return 80 with reason `LEARNING`.
+3. For each of those days, look at the same 12-hour window that starts now. Take the largest battery drop among unplugged sessions that start in that window, or 0 if there are none.
+4. Take the 75th percentile of those drops.
+5. `limit = drop + 20` (a 20-point reserve), rounded **up** to the next 5 and clamped to 80…100.
+
+The 12-hour window means the limit rises the evening before a busy morning, since the app can't act while the Mac sleeps. Day type is judged by each window's start date plus 6 hours, so Sunday evening plans for Monday.
+
+**Explaining.** The planner also returns a reason, shown in the panel:
+- `LEARNING 6/10 DAYS`
+- `80% IS ENOUGH TODAY`
+- `95% - BUSY FROM 2PM` (median start time of the sessions that drove the decision)
+
+### 5.4 Quit and uninstall
+
+- **Quit keeps the limit on.** In AUTO, or during a top up, set the limit to 80 (AUTO) or the manual value first, so the Mac isn't left at 100% with nothing managing it.
+- **`PixelCap --restore`** turns the limit off, restores Optimized Battery Charging and exits. `Scripts/uninstall.sh` stops the app, runs it, and lists what to drag to the Trash. It deletes nothing itself.
+- Dragging the app to the Trash does not restore charging. The README must say so, and say to choose OFF first.
+
+### 5.5 Storage
+
+JSON in `~/Library/Application Support/PixelCap/`: `settings.json` and `history.json`, each with a `version` field, written atomically. Missing or corrupt files fall back to defaults. Reject manual limits outside 80/85/90/95/100.
+
+---
+
+## 6. Battery data (read-only)
+
+| Field | Source |
+|---|---|
+| Charge, AC, charging | `IOPSCopyPowerSourcesInfo`, updated by power-source notifications |
+| Cycles | `AppleSmartBattery` → `CycleCount` |
+| Health % | `system_profiler SPPowerDataType -json`, Maximum Capacity; at launch and daily |
+| Temp °C | SMC `TB0T`, one decimal. PixelCap never writes to the SMC |
+
+A missing value shows `--`, never a guess.
+
+**State label** (pure function, first match wins):
+1. `ON BATTERY`: not on AC
+2. `FULL`: charge ≥ 100
+3. `CHARGING`: charging
+4. `HOLDING`: a limit is active and charge ≥ limit − 1
+5. `PLUGGED IN`: anything else
+
+---
+
+## 7. UI: retro pixel art
+
+### 7.1 Feel
+An 8/16-bit game HUD. Hard square edges; no rounded corners, blur, gradients or anti-aliased icons. Solid 3–4 px borders and hard offset shadows. Everything snaps to a 2 pt grid.
+
+### 7.2 Palette (exactly these, defined once in `Theme.swift`)
+
+| Token | Hex | Use |
+|---|---|---|
+| `bg` | `#121833` | panel background |
+| `surface` | `#1A2342` | card |
+| `tile` | `#24304F` | tiles, rows |
+| `tileHighlight` | `#3D4D7A` | top-left bevel |
+| `ink` | `#0B0F1E` | borders, shadows |
+| `shadow` | `#05070F` | drop shadow |
+| `text` | `#F4F6FF` | primary text, card border |
+| `textMuted` | `#B7C4EA` | labels |
+| `green` | `#5CF08C` | charge fill, OK |
+| `greenLight` | `#B8FFCF` | fill highlight |
+| `gold` | `#FFD84D` | accent, selected mode, limit |
+| `goldDark` | `#C99A12` | button bevel |
+| `red` | `#F23C4F` | warnings |
+| `empty` | `#2B3658` | empty cells |
+
+### 7.3 Type
+**Silkscreen** Regular and Bold (SIL OFL), bundled with its license and registered through `ATSApplicationFontsPath`. Hero 48 bold, title 16, values 18, buttons 12 bold, labels 10.
+
+### 7.4 Panel (320 pt wide, plus shadow)
+
+A status item opening a borderless window. `MenuBarExtra` isn't used because its window has rounded corners.
+
+```
+┌────────────────────────────────┐
+│ PIXELCAP             [HOLDING] │  state chip
+│ ┌────────────────────────────┐ │
+│ │▮▮▮▮▮▮▮▮▯▯│▌                │ │  10 cells; gold tick at the limit
+│ └────────────────────────────┘ │
+│              80%               │
+│ ┌──────┐ ┌──────┐ ┌──────┐     │
+│ │HEALTH│ │CYCLES│ │ TEMP │     │
+│ │ 89%  │ │ 340  │ │31.5°C│     │
+│ └──────┘ └──────┘ └──────┘     │
+│ [ AUTO ] [ MANUAL ] [ OFF ]    │  selected = gold
+│ LIMIT            ◀  80%  ▶     │  arrows in MANUAL only
+│ 80% IS ENOUGH TODAY            │  planner's reason, AUTO only
+│ [      TOP UP TO 100%      ]   │  disabled when OFF
+│ LAUNCH AT LOGIN        [ON ■]  │
+│ [           QUIT           ]   │
+└────────────────────────────────┘
+```
+
+- Reuse `PixelBorder`, `PixelButton`, `PixelToggle`, `PixelBatteryBar`, `StatTile`. No stock-styled controls.
+- Every control is a real `Button` or `Toggle` with an accessibility label and a hit target of at least 28 pt.
+- Errors show as one red pixel line with a **RETRY** button.
+
+### 7.5 Icons
+- If the owner has supplied `Design/icons/*.png` and `Design/mockup.png`, use them, scaled nearest-neighbour only. If not, draw the icons as pixel grids in code and show the owner before finishing M4.
+- App icon: a pixel battery on `#121833`, built into `.icns` by `Scripts/make-icons.sh` with `sips` and `iconutil`.
+- Menu bar icon: a template `NSImage`, 18×18 pt on a 2 px grid. Battery outline, 0–4 bars, a bolt when charging, a lock when holding.
+
+---
+
+## 8. Repo
+
+```
+pixelcap/
+├── CLAUDE.md  README.md  LICENSE (MIT)  Makefile  Package.swift
+├── Design/                      # optional, from the owner
+├── Sources/
+│   ├── PixelCapCore/            # LimitPlanner, UsageHistory, LimitPolicy (modes, top up),
+│   │                            # Settings, BatteryInfo, StatusLabel, MenuBarIconModel
+│   ├── PixelCapBridge/          # PowerUIClient.m, SMCRead.c, include/
+│   └── PixelCap/                # PixelCapApp, AppModel, PowerUILimiter, BatteryReader,
+│                                # Stores, UI/
+├── Resources/                   # Info.plist, Fonts/, OFL.txt
+├── Tests/                       # PixelCapCoreTests, PixelCapAppTests (stores, restore, icon, screenshots)
+├── Scripts/                     # make-app.sh, make-icons.sh, draw-icon.swift, make-dmg.sh, uninstall.sh
+└── .github/workflows/           # ci.yml, release.yml
+```
+
+Bundle ID `com.pixelcap.app`. Minimum macOS 26.4, where the charge limit first shipped; only macOS 27.2 is tested. Ask before adding files not covered here.
+
+---
+
+## 9. Testing
+
+### 9.1 Unit tests (aim for 100% line coverage of `PixelCapCore`; `make test` prints it)
+
+| Area | Must cover |
+|---|---|
+| `LimitPlanner` | learning thresholds (9/10 weekdays, 3/4 weekend days); no unplugged use → 80; light, heavy and extreme days; rounding and clamping; one outlier day doesn't force 100; evening before a busy morning; Friday, Saturday and Sunday evenings; daylight-saving change; reason text |
+| `UsageHistory` | session start and end; gaps while not running; clock moving backwards; 8-week pruning |
+| `LimitPolicy` | each mode; top up start, finish, cancel and unplug; quit target in each mode; saving and restoring Optimized Charging |
+| `Settings` | defaults; valid and invalid limits; corrupt and missing files; round trip |
+| `BatteryInfo` | complete, missing and malformed input |
+| `StatusLabel` | all five states and their boundaries |
+| `MenuBarIconModel` | bars at 0, 1, 24, 25, 50, 99, 100; bolt and lock |
+
+### 9.2 Manual checklist (walk the owner through it)
+1. Below 80%, plugged in, MANUAL 80 → `CHARGING`.
+2. It reaches 80% → charging stops, `HOLDING`, lock on the menu bar icon.
+3. Set 90 → charging resumes.
+4. Quit → the limit stays on.
+5. OFF → charging resumes and Optimized Battery Charging is back as it was.
+6. Top up → charges to 100, then the limit returns.
+7. Overnight with the lid closed at 80% → still about 80%.
+8. Reboot → PixelCap is back and the limit is on.
+9. AUTO with no history → `LEARNING`, limit 80.
+10. `uninstall.sh` → normal charging restored, and it lists what to trash.
+
+macOS may occasionally charge to 100% to recalibrate, and may drain down to a newly lowered limit while plugged in. Neither counts as a failure.
+
+---
+
+## 10. CI and release
+
+- **Repo:** private GitHub repo `pixelcap`, created with `gh repo create pixelcap --private`.
+- **`ci.yml`** (push and PR, `macos-15` or newer): `make test`, `make build`. Never touches the runner's charge settings.
+- **`release.yml`** (tag `v*`): build, ad-hoc sign, make the `.dmg` with `hdiutil`, attach it to the GitHub Release.
+- There is no paid Apple Developer account, so the app isn't notarized. The README explains approving it the first time in System Settings › Privacy & Security.
+
+---
+
+## 11. Milestones
+
+**Status 2026-12-13:** the code for M1 to M6 is written, builds, and passes its unit tests. Still open: the GitHub repo and a green CI run, the manual checklist (§9.2), and the v1.0.0 release.
+
+| M | Deliverable | Done when |
+|---|---|---|
+| **M0** | Preflight and feasibility | **Done 2026-12-12** (§3) |
+| **M1** | Package, skeleton app, Makefile, `ci.yml`, README stub, GitHub repo. Needs `brew install gh` and `gh auth login` | build and tests pass locally and in CI |
+| **M2** | `PixelCapBridge`, `PowerUILimiter`, a temporary command-line switch | checklist 1–5 pass, with "quit" meaning the test process exits; §3 updated with the results |
+| **M3** | All of `PixelCapCore` with tests | §9.1 covered, CI green |
+| **M4** | Pixel UI, icons, live battery data, MANUAL, OFF and top up | matches §7; screenshots shown; checklist 1–6 pass in the app |
+| **M5** | AUTO recording and planning, launch at login, `--restore`, uninstall, error states | checklist 7–10 pass |
+| **M6** | DMG, release workflow, README, tag `v1.0.0` | the DMG install passes the whole checklist |
+
+---
+
+## 12. Out of scope for v1
+
+Intel Macs; macOS before 26.4; limits below 80%; cutting adapter power or forced discharge; calendar or location signals; hand-made schedules; history charts; notifications; auto-update; App Store; localization; other themes.
+
+---
+
+## 13. Known risks
+
+| Risk | Response |
+|---|---|
+| A macOS update changes the private interface | signature checks, `UNSUPPORTED` state, no writes. Fallback: Apple's "Set Battery Charge Limit" Shortcuts action |
+| AUTO guesses wrong on an unusual day | one-tap top up, MANUAL, and the reason is always visible |
+| The app isn't running, so AUTO can't adjust | launch at login; quitting leaves a safe fixed limit |
+| Gatekeeper blocks the app at first | documented approval step |
+
+*Credits: `charlie0129/batt` (GPL-2.0) for documenting how macOS 27 handles charge limits; no code used. Font: Silkscreen by Jason Kottke (SIL OFL 1.1).*
