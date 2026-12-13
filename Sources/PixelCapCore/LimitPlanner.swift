@@ -45,29 +45,45 @@ public enum LimitPlanner {
         let needed = weekend ? weekendDaysNeeded : weekdaysNeeded
         let recorded = Set(history.days)
 
+        // Days are compared from this same time of day.
         let windows = (1...lookBackDays)
-            .compactMap { calendar.date(byAdding: .day, value: -$0, to: now) }
-            .filter { isWeekend($0, calendar) == weekend && recorded.contains(UsageHistory.dayKey($0, calendar)) }
+            .compactMap { ago in calendar.date(byAdding: .day, value: -ago, to: now).map { (ago: ago, start: $0) } }
+            .filter { isWeekend($0.start, calendar) == weekend && recorded.contains(UsageHistory.dayKey($0.start, calendar)) }
         guard windows.count >= needed else {
             return Plan(limit: baseLimit, reason: .learning(recorded: windows.count, needed: needed))
         }
 
         // The biggest single stretch in each day's window; recharging between
         // stretches means they don't add up.
-        let biggest = windows.map { start in
-            history.sessions
-                .filter { $0.start >= start && $0.start < start.addingTimeInterval(window) }
+        let days = windows.map { day in
+            let stretch = history.sessions
+                .filter { $0.start >= day.start && $0.start < day.start.addingTimeInterval(window) }
                 .max { $0.drop < $1.drop }
-                .map { (drop: $0.drop, offset: $0.start.timeIntervalSince(start)) } ?? (drop: 0, offset: 0)
+            return Day(
+                sameWeekday: day.ago % 7 == 0,
+                drop: stretch?.drop ?? 0,
+                offset: stretch?.start.timeIntervalSince(day.start) ?? 0)
         }
-        let drops = biggest.map(\.drop).sorted()
-        let typical = drops[Int((Double(drops.count) * 0.75).rounded(.up)) - 1]
-        let limit = min(100, max(baseLimit, (typical + reserve + 4) / 5 * 5))
+
+        // Most days' need, or this weekday's own routine if that asks for more.
+        let drops = days.map(\.drop).sorted()
+        let usual = drops[Int((Double(drops.count) * 0.75).rounded(.up)) - 1]
+        let sameWeekday = days.filter(\.sameWeekday)
+        // Second highest: it has to have happened at least twice.
+        let routine = sameWeekday.map(\.drop).sorted(by: >).dropFirst().first ?? 0
+        let need = max(usual, routine)
+        let limit = min(100, max(baseLimit, (need + reserve + 4) / 5 * 5))
         guard limit > baseLimit else { return Plan(limit: limit, reason: .enough) }
 
-        let offsets = biggest.filter { $0.drop >= typical }.map(\.offset).sorted()
+        let offsets = (routine > usual ? sameWeekday : days).filter { $0.drop >= need }.map(\.offset).sorted()
         let start = now.addingTimeInterval(offsets[(offsets.count - 1) / 2])
         return Plan(limit: limit, reason: .busy(fromHour: calendar.component(.hour, from: start)))
+    }
+
+    private struct Day {
+        var sameWeekday: Bool
+        var drop: Int
+        var offset: TimeInterval
     }
 
     static func isWeekend(_ date: Date, _ calendar: Calendar) -> Bool {
