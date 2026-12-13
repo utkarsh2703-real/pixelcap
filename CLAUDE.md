@@ -303,7 +303,7 @@ macOS may occasionally charge to 100% to recalibrate, and may drain down to a ne
 
 ## 11. Milestones
 
-**Status 2026-12-13:** the code for M1 to M6 is written, builds, and passes its unit tests. Still open: the GitHub repo and a green CI run, the manual checklist (§9.2), and the v1.0.0 release.
+**Status 2026-12-13:** the code for M1 to M6 is written, builds, and passes its unit tests. CI is green on GitHub. Still open: the manual checklist (§9.2), and the v1.0.0 release.
 
 | M | Deliverable | Done when |
 |---|---|---|
