@@ -58,11 +58,56 @@ import Testing
         let panel = PanelWindow(rootView: PanelView(state: state))
         let screen = NSRect(x: 0, y: 0, width: 1440, height: 900)
         // A menu bar icon at the far right must not push the panel off screen.
-        panel.show(below: NSRect(x: 1420, y: 876, width: 20, height: 24), visible: screen)
-        #expect(panel.isVisible)
+        panel.show(below: NSRect(x: 1420, y: 876, width: 20, height: 24), visible: screen, animated: false)
+        #expect(panel.isVisible && panel.isOpen)
         #expect(panel.frame.size == NSSize(width: 320, height: 516))
         #expect(panel.frame.maxX <= 1440 && panel.frame.maxY <= 876)
-        panel.orderOut(nil)
+        panel.hide(animated: false)
+        #expect(!panel.isVisible && !panel.isOpen)
+    }
+
+    @Test func genieShape() {
+        let shape = Genie(icon: 250...272, panel: 0...320, gap: 4, height: 516)
+        // Open: every line is exactly where the panel has it.
+        for offset in stride(from: CGFloat(0), through: 516, by: 4) {
+            let line = shape.line(offset, progress: 1)
+            #expect(line.y == 4 + offset && line.left == 0 && line.right == 320)
+        }
+        // Closed: all of it is inside the icon.
+        #expect(shape.line(516, progress: 0).y <= 0.001)
+        for step in 0...20 {
+            let progress = CGFloat(step) / 20
+            let lines = stride(from: CGFloat(0), through: 516, by: 4).map { shape.line($0, progress: progress) }
+            for (upper, lower) in zip(lines, lines.dropFirst()) {
+                // It narrows towards the icon and never folds over itself.
+                #expect(upper.y < lower.y)
+                #expect(upper.left >= lower.left && upper.right <= lower.right)
+            }
+            #expect(lines.allSatisfy { $0.left >= 0 && $0.left <= 250 && $0.right >= 272 && $0.right <= 320 })
+        }
+    }
+
+    /// Plays the real animation, including a change of mind halfway.
+    @Test(.enabled(if: !NSScreen.screens.isEmpty)) @MainActor func genieOpensClosesAndTurnsAround() async throws {
+        let panel = PanelWindow(rootView: PanelView(state: PanelState(mode: .auto, limit: 80, reason: "", toppingUp: false, launchAtLogin: false)))
+        let visible = try #require(NSScreen.screens.first).visibleFrame
+        let icon = NSRect(x: visible.midX, y: visible.maxY, width: 22, height: 22)
+        func settle() async throws {
+            for _ in 0..<100 where panel.genie != nil { try await Task.sleep(for: .milliseconds(30)) }
+            #expect(panel.genie == nil)
+        }
+        panel.show(below: icon, visible: visible, animated: true)
+        #expect(panel.isOpen && !panel.isVisible && panel.genie != nil)
+        try await settle()
+        #expect(panel.isVisible)
+        panel.hide(animated: true)
+        #expect(!panel.isOpen && !panel.isVisible && panel.genie != nil)
+        panel.show(below: icon, visible: visible, animated: true)
+        try await settle()
+        #expect(panel.isOpen && panel.isVisible)
+        panel.hide(animated: true)
+        try await settle()
+        #expect(!panel.isOpen && !panel.isVisible)
     }
 
     /// Sends real mouse events to the real window.
@@ -71,9 +116,9 @@ import Testing
         let actions = PanelActions(
             select: { log.append($0.rawValue) }, step: { log.append("step \($0)") }, topUp: { log.append("top up") },
             login: { log.append("login") }, retry: { log.append("retry") }, quit: { log.append("quit") })
-        let state = PanelState(mode: .manual, limit: 85, reason: "", toppingUp: false, launchAtLogin: false, problem: .limitNotSet)
+        let state = PanelState(mode: .manual, limit: 85, reason: "", toppingUp: false, launchAtLogin: false, problem: .limitNotSet, insight: insight)
         let panel = PanelWindow(rootView: PanelView(state: state, actions: actions))
-        panel.show(below: NSRect(x: 600, y: 876, width: 20, height: 24), visible: NSRect(x: 0, y: 0, width: 1440, height: 900))
+        panel.show(below: NSRect(x: 600, y: 876, width: 20, height: 24), visible: NSRect(x: 0, y: 0, width: 1440, height: 900), animated: false)
         defer { panel.orderOut(nil) }
 
         func click(_ x: CGFloat, _ yFromTop: CGFloat) async throws {
@@ -97,14 +142,32 @@ import Testing
         log = []
         try await click(284, 22)   // open the menu
         try await click(200, 68)   // launch at login
-        try await click(200, 110)  // quit
+        try await click(200, 142)  // quit
         #expect(log == ["login", "quit"])
         log = []
         try await click(40, 409)   // outside the menu: closes it without pressing AUTO
         #expect(log.isEmpty)
         try await click(66, 409)
         #expect(log == ["auto"])
+        log = []
+        try await click(284, 22)
+        try await click(200, 100)  // for the nerds
+        try await click(66, 409)   // AUTO isn't on that page
+        #expect(log.isEmpty)
+        try await click(26, 22)    // back
+        try await click(66, 409)
+        #expect(log == ["auto"])
+        // Closing the panel goes back to the main page.
+        try await click(284, 22)
+        try await click(200, 100)
+        panel.hide(animated: false)
+        panel.show(below: NSRect(x: 600, y: 876, width: 20, height: 24), visible: NSRect(x: 0, y: 0, width: 1440, height: 900), animated: false)
+        try await Task.sleep(for: .milliseconds(200))
+        try await click(66, 409)
+        #expect(log == ["auto", "auto"])
     }
+
+    private var insight: Insight { LimitPlanner.explain(history: UsageHistory(), now: .now, calendar: .current) }
 
     /// The repo's Resources, or a packaged app's when PIXELCAP_RESOURCES is set.
     private var resources: URL {
@@ -162,6 +225,33 @@ import Testing
             }
         }.padding(24).background(Color(hex: 0x070B1B))
         try write(sheet, to: folder.appending(path: "states.png"), scale: 2)
+
+        var ready = insight
+        ready.plan = Plan(limit: 95, reason: .busy(fromHour: 13))
+        (ready.stretches, ready.biggestDrop, ready.weekdays, ready.weekendDays) = (126, 88, 20, 3)
+        (ready.dayName, ready.usual, ready.routine) = ("WEDNESDAY", 35, 75)
+        let nerds = HStack(spacing: 24) {
+            NerdsView(insight: insight, glow: Glow(.holding)) {}.frame(width: 320, height: 516).background(Theme.bg)
+            NerdsView(insight: ready, glow: Glow(.charging)) {}.frame(width: 320, height: 516).background(Theme.bg)
+        }
+        try write(nerds, to: folder.appending(path: "nerds.png"), scale: 2)
+
+        // The genie, from a picture of the real window.
+        let panel = PanelWindow(rootView: PanelView(state: state(62, .charging, .auto, 95, "95% - BUSY FROM 12PM", daypart: .day)))
+        panel.show(below: NSRect(x: 900, y: 876, width: 22, height: 22), visible: NSRect(x: 0, y: 0, width: 1060, height: 876), animated: false)
+        defer { panel.hide(animated: false) }
+        let picture = try #require(panel.picture())
+        let frames = try stride(from: CGFloat(1), to: 0, by: -0.125).map { progress in
+            let genie = GenieWindow(image: picture, panel: panel.frame, anchor: NSRect(x: 900, y: 876, width: 22, height: 22), opening: false) {}
+            genie.move(to: progress)
+            let size = genie.frame.size
+            let context = try #require(CGContext(data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8, bytesPerRow: 0,
+                                                 space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            genie.contentView?.layer?.render(in: context)
+            return try #require(context.makeImage())
+        }
+        try write(HStack(spacing: 12) { ForEach(frames.indices, id: \.self) { Image(decorative: frames[$0], scale: 1) } }.padding(12).background(.gray),
+                  to: folder.appending(path: "genie.png"), scale: 1)
 
         let icons = HStack(spacing: 0) {
             ForEach([Color.white, .black], id: \.self) { background in

@@ -150,6 +150,8 @@ The 12-hour window means the limit rises the evening before a busy morning, sinc
 - `80% IS ENOUGH TODAY`
 - `95% - BUSY FROM 2PM` (median start time of the sessions that drove the decision)
 
+**For the Nerds.** `LimitPlanner.explain` returns the working behind the plan, and the menu's FOR THE NERDS page shows it: stretches recorded, biggest drop, days seen of each type, usual need, weekday routine, reserve and AUTO's pick. Needs show `--` while learning. The planner is statistics, not a neural network, and the page says so.
+
 ### 5.4 Quit and uninstall
 
 - **Quit keeps the limit on.** In AUTO, or during a top up, set the limit to 80 (AUTO) or the manual value first, so the Mac isn't left at 100% with nothing managing it.
@@ -188,9 +190,13 @@ The approved look is `Design/Concepts/day-night.png`; `Design/Concepts/IMPLEMENT
 
 ### 7.1 Panel (320 × 516 pt, always the same size)
 
-A status item opens a borderless window. `MenuBarExtra` isn't used because its window has rounded corners. Top to bottom:
+A status item opens a borderless window. `MenuBarExtra` isn't used because its window has rounded corners.
 
-1. **Header:** name, and a menu holding Launch at login and Quit.
+It opens out of the menu bar icon and closes back into it with a genie effect (`Genie.swift`, 0.4 s, reversible midway, skipped with Reduce Motion). macOS has no public API for the Dock's version, so ours bends a picture of the panel. Clicking the icon again, clicking elsewhere or pressing Escape closes it. The system owns the icon, so global click monitors see clicks on it and must ignore them.
+
+Top to bottom:
+
+1. **Header:** name, and a menu holding Launch at login, For the Nerds (§5.3) and Quit.
 2. **Scene:** the rooftop with VOLT. Problems appear as a red banner across its lower edge, with RETRY where that can help.
 3. **Readout:** charge in large pixel digits, the status label, and the limit.
 4. **Meter:** 20 segments filled to the exact charge, a white line at the limit, stripes beyond it.
@@ -251,7 +257,7 @@ Bundle ID `com.pixelcap.app`. Minimum macOS 26.4, where the charge limit first s
 
 | Area | Must cover |
 |---|---|
-| `LimitPlanner` | learning thresholds (9/10 weekdays, 3/4 weekend days); no unplugged use → 80; light, heavy and extreme days; rounding and clamping; one outlier day doesn't force 100; weekly routines starting, stopping and happening only once; a six-week simulation; evening before a busy morning; Friday, Saturday and Sunday evenings; daylight-saving change; reason text |
+| `LimitPlanner` | learning thresholds (9/10 weekdays, 3/4 weekend days); no unplugged use → 80; light, heavy and extreme days; rounding and clamping; the For the Nerds numbers; one outlier day doesn't force 100; weekly routines starting, stopping and happening only once; a six-week simulation; evening before a busy morning; Friday, Saturday and Sunday evenings; daylight-saving change; reason text |
 | `UsageHistory` | session start and end; gaps while not running; clock moving backwards; 8-week pruning |
 | `LimitPolicy` | each mode; top up start, finish, cancel and unplug; quit target in each mode; saving and restoring Optimized Charging |
 | `Settings` | defaults; valid and invalid limits; corrupt and missing files; round trip |

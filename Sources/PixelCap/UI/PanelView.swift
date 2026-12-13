@@ -22,6 +22,7 @@ struct PanelState {
     var launchAtLogin: Bool
     var problem: Problem?
     var daypart = Daypart.night
+    var insight: Insight?
 
     var pose: Pose { Pose(battery: battery, temperature: temperature) }
 }
@@ -53,11 +54,26 @@ struct PanelView: View {
     var state: PanelState
     var actions = PanelActions()
     @State var menuOpen = false
+    @State var nerdsOpen = false
 
     private var glow: Glow { Glow(state.pose) }
     private var adjustable: Bool { state.mode == .manual && !state.toppingUp }
 
     var body: some View {
+        Group {
+            if nerdsOpen, let insight = state.insight {
+                NerdsView(insight: insight, glow: glow) { nerdsOpen = false }
+            } else {
+                main
+            }
+        }
+        .frame(width: 320, height: 516)
+        .background(Theme.bg)
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in menuOpen = false }
+        .onReceive(NotificationCenter.default.publisher(for: PanelWindow.didHide)) { _ in (menuOpen, nerdsOpen) = (false, false) }
+    }
+
+    private var main: some View {
         VStack(spacing: 0) {
             header
             SceneView(daypart: state.daypart, pose: state.pose)
@@ -76,10 +92,7 @@ struct PanelView: View {
             }
             .padding(.horizontal, 20)
         }
-        .frame(width: 320, height: 516)
-        .background(Theme.bg)
         .overlay(alignment: .topTrailing) { if menuOpen { menu } }
-        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in menuOpen = false }
     }
 
     private var header: some View {
@@ -109,13 +122,9 @@ struct PanelView: View {
                 .accessibilityHidden(true)
             VStack(spacing: 0) {
                 PixelToggle(title: "LAUNCH AT LOGIN", isOn: state.launchAtLogin, glow: glow, action: actions.login)
+                menuItem("FOR THE NERDS") { (menuOpen, nerdsOpen) = (false, true) }
                 Theme.line.frame(height: 2).padding(.vertical, 4)
-                Button(action: actions.quit) {
-                    Text("QUIT PIXELCAP").font(Theme.font(12)).foregroundStyle(Theme.text)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .frame(height: 32)
-                }
-                .buttonStyle(PressDown())
+                menuItem("QUIT PIXELCAP", action: actions.quit)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
@@ -126,6 +135,15 @@ struct PanelView: View {
             .padding(.trailing, 12)
         }
         .padding(.top, 44)
+    }
+
+    private func menuItem(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(Theme.font(12)).foregroundStyle(Theme.text)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(height: 32)
+        }
+        .buttonStyle(PressDown())
     }
 
     @ViewBuilder private var problemBanner: some View {

@@ -148,3 +148,20 @@ private func busyOn(_ days: [Date], before now: Date, count: Int = 28) -> UsageH
     let h = history(before: saturday, count: 28) { newYork.component(.weekday, from: $0) == 7 ? (13, 80) : nil }
     #expect(plan(h, saturday).limit == 100)
 }
+
+@Test func explainsItsWorking() {
+    let h = busyOn([at(2026, 12, 1), at(2026, 11, 17)], before: tuesdayMorning)
+    let insight = LimitPlanner.explain(history: h, now: tuesdayMorning, calendar: newYork)
+    #expect(insight == Insight(plan: Plan(limit: 95, reason: .busy(fromHour: 13)), stretches: 28, biggestDrop: 75,
+                               weekdays: 20, weekendDays: 8, dayName: "TUESDAY", usual: 20, routine: 75))
+}
+
+@Test func explainsWhileLearning() {
+    // Saturday: five weekdays and one weekend day so far.
+    let insight = LimitPlanner.explain(history: history(before: at(2026, 12, 12, 9), count: 6) { _ in (14, 40) }, now: at(2026, 12, 12, 9), calendar: newYork)
+    #expect(insight == Insight(plan: Plan(limit: 80, reason: .learning(recorded: 1, needed: 4)), stretches: 6, biggestDrop: 40,
+                               weekdays: 5, weekendDays: 1, dayName: "SATURDAY", usual: nil, routine: nil))
+    let empty = LimitPlanner.explain(history: UsageHistory(), now: at(2026, 12, 13, 22), calendar: newYork)
+    // Sunday evening plans for Monday.
+    #expect(empty.dayName == "MONDAY" && empty.biggestDrop == nil)
+}
