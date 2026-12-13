@@ -9,10 +9,11 @@ swift build -c release --product PixelCap
 binary="$(swift build -c release --show-bin-path)/PixelCap"
 Scripts/make-icons.sh
 
-mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/Fonts"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/Fonts" "$app/Contents/Resources/Art"
 cp "$binary" "$app/Contents/MacOS/PixelCap"
 cp Resources/Info.plist "$app/Contents/Info.plist"
 cp Resources/Fonts/*.ttf "$app/Contents/Resources/Fonts/"
+cp Resources/Art/*.png "$app/Contents/Resources/Art/"
 cp Resources/OFL.txt LICENSE dist/AppIcon.icns "$app/Contents/Resources/"
 plutil -replace CFBundleShortVersionString -string "$version" "$app/Contents/Info.plist"
 plutil -replace CFBundleVersion -string "$version" "$app/Contents/Info.plist"

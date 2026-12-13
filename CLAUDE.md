@@ -178,65 +178,44 @@ A missing value shows `--`, never a guess.
 
 ---
 
-## 7. UI: retro pixel art
+## 7. UI: VOLT on the rooftop
 
-### 7.1 Feel
-An 8/16-bit game HUD. Hard square edges; no rounded corners, blur, gradients or anti-aliased icons. Solid 3–4 px borders and hard offset shadows. Everything snaps to a 2 pt grid.
+The approved look is `Design/Concepts/day-night.png`; `Design/Concepts/IMPLEMENTATION.md` is the brief. A 16-bit arcade HUD: navy `#121833`, hard pixels, one glow colour at a time. Colours live in `Theme.swift`.
 
-### 7.2 Palette (exactly these, defined once in `Theme.swift`)
+### 7.1 Panel (320 × 516 pt, always the same size)
 
-| Token | Hex | Use |
+A status item opens a borderless window. `MenuBarExtra` isn't used because its window has rounded corners. Top to bottom:
+
+1. **Header:** name, and a menu holding Launch at login and Quit.
+2. **Scene:** the rooftop with VOLT. Problems appear as a red banner across its lower edge, with RETRY where that can help.
+3. **Readout:** charge in large pixel digits, the status label, and the limit.
+4. **Meter:** 20 segments filled to the exact charge, a white line at the limit, stripes beyond it.
+5. **Note:** the planner's reason in AUTO, − and + in MANUAL.
+6. **Stats:** health, cycles, temperature. Missing values show `--`.
+7. **AUTO / MANUAL / OFF**, then **TOP UP TO 100%** (CANCEL TOP UP while running, disabled in OFF).
+
+Every control is a real `Button` with an accessibility label and a target at least 28 pt high.
+
+### 7.2 Scene (`PanelScene.swift`, tested)
+
+- **Backdrop:** day from 07:00 to 19:00 local time, otherwise night. Updates at those times, on wake, when the panel opens, and when the clock or time zone changes. Crossfades over 2 s unless Reduce Motion is on.
+- **VOLT and the glow colour**, first match wins:
+
+| Pose | When | Glow |
 |---|---|---|
-| `bg` | `#121833` | panel background |
-| `surface` | `#1A2342` | card |
-| `tile` | `#24304F` | tiles, rows |
-| `tileHighlight` | `#3D4D7A` | top-left bevel |
-| `ink` | `#0B0F1E` | borders, shadows |
-| `shadow` | `#05070F` | drop shadow |
-| `text` | `#F4F6FF` | primary text, card border |
-| `textMuted` | `#B7C4EA` | labels |
-| `green` | `#5CF08C` | charge fill, OK |
-| `greenLight` | `#B8FFCF` | fill highlight |
-| `gold` | `#FFD84D` | accent, selected mode, limit |
-| `goldDark` | `#C99A12` | button bevel |
-| `red` | `#F23C4F` | warnings |
-| `empty` | `#2B3658` | empty cells |
+| hot | battery ≥ 40 °C (our choice, not an Apple figure) | orange |
+| charging | charging, below 100% | lime |
+| low | on battery at ≤ 20% | red |
+| holding | anything else | cyan |
 
-### 7.3 Type
-**Silkscreen** Regular and Bold (SIL OFL), bundled with its license and registered through `ATSApplicationFontsPath`. Hero 48 bold, title 16, values 18, buttons 12 bold, labels 10.
+The status label always gives the precise state.
 
-### 7.4 Panel (320 pt wide, plus shadow)
+### 7.3 Lettering and art
 
-A status item opening a borderless window. `MenuBarExtra` isn't used because its window has rounded corners.
-
-```
-┌────────────────────────────────┐
-│ PIXELCAP             [HOLDING] │  state chip
-│ ┌────────────────────────────┐ │
-│ │▮▮▮▮▮▮▮▮▯▯│▌                │ │  10 cells; gold tick at the limit
-│ └────────────────────────────┘ │
-│              80%               │
-│ ┌──────┐ ┌──────┐ ┌──────┐     │
-│ │HEALTH│ │CYCLES│ │ TEMP │     │
-│ │ 89%  │ │ 340  │ │31.5°C│     │
-│ └──────┘ └──────┘ └──────┘     │
-│ [ AUTO ] [ MANUAL ] [ OFF ]    │  selected = gold
-│ LIMIT            ◀  80%  ▶     │  arrows in MANUAL only
-│ 80% IS ENOUGH TODAY            │  planner's reason, AUTO only
-│ [      TOP UP TO 100%      ]   │  disabled when OFF
-│ LAUNCH AT LOGIN        [ON ■]  │
-│ [           QUIT           ]   │
-└────────────────────────────────┘
-```
-
-- Reuse `PixelBorder`, `PixelButton`, `PixelToggle`, `PixelBatteryBar`, `StatTile`. No stock-styled controls.
-- Every control is a real `Button` or `Toggle` with an accessibility label and a hit target of at least 28 pt.
-- Errors show as one red pixel line with a **RETRY** button.
-
-### 7.5 Icons
-- If the owner has supplied `Design/icons/*.png` and `Design/mockup.png`, use them, scaled nearest-neighbour only. If not, draw the icons as pixel grids in code and show the owner before finishing M4.
-- App icon: a pixel battery on `#121833`, built into `.icns` by `Scripts/make-icons.sh` with `sips` and `iconutil`.
-- Menu bar icon: a template `NSImage`, 18×18 pt on a 2 px grid. Battery outline, 0–4 bars, a bolt when charging, a lock when holding.
+- Silkscreen (SIL OFL) at 12 and 16 pt, 14 for status. Numbers with `%` and `°` use our own glyphs in `PixelText.swift`.
+- `Resources/Art` holds the six shipped images, scaled for Retina from `Design/`. Originals and mockups aren't shipped.
+- Menu bar icon: an 18 × 18 pt template image with 0–4 bars, a bolt when charging and a lock when holding.
+- App icon: `Scripts/make-icons.sh`.
 
 ---
 
@@ -245,14 +224,14 @@ A status item opening a borderless window. `MenuBarExtra` isn't used because its
 ```
 pixelcap/
 ├── CLAUDE.md  README.md  LICENSE (MIT)  Makefile  Package.swift
-├── Design/                      # optional, from the owner
+├── Design/                      # approved concepts and original artwork
 ├── Sources/
 │   ├── PixelCapCore/            # LimitPlanner, UsageHistory, LimitPolicy (modes, top up),
-│   │                            # Settings, BatteryInfo, StatusLabel, MenuBarIconModel
+│   │                            # Settings, BatteryInfo, StatusLabel, MenuBarIconModel, PanelScene
 │   ├── PixelCapBridge/          # PowerUIClient.m, SMCRead.c, include/
 │   └── PixelCap/                # PixelCapApp, AppModel, PowerUILimiter, BatteryReader,
 │                                # Stores, UI/
-├── Resources/                   # Info.plist, Fonts/, OFL.txt
+├── Resources/                   # Info.plist, Fonts/, Art/, OFL.txt
 ├── Tests/                       # PixelCapCoreTests, PixelCapAppTests (stores, restore, icon, screenshots)
 ├── Scripts/                     # make-app.sh, make-icons.sh, draw-icon.swift, make-dmg.sh, uninstall.sh
 └── .github/workflows/           # ci.yml, release.yml
@@ -274,6 +253,7 @@ Bundle ID `com.pixelcap.app`. Minimum macOS 26.4, where the charge limit first s
 | `Settings` | defaults; valid and invalid limits; corrupt and missing files; round trip |
 | `BatteryInfo` | complete, missing and malformed input |
 | `StatusLabel` | all five states and their boundaries |
+| `PanelScene` | both sides of 07:00 and 19:00, time zones, clock changes, every pose |
 | `MenuBarIconModel` | bars at 0, 1, 24, 25, 50, 99, 100; bolt and lock |
 
 ### 9.2 Manual checklist (walk the owner through it)

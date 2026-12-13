@@ -21,6 +21,9 @@ struct PanelState {
     var toppingUp: Bool
     var launchAtLogin: Bool
     var problem: Problem?
+    var daypart = Daypart.night
+
+    var pose: Pose { Pose(battery: battery, temperature: temperature) }
 }
 
 struct PanelActions {
@@ -49,112 +52,153 @@ struct LivePanel: View {
 struct PanelView: View {
     var state: PanelState
     var actions = PanelActions()
+    @State var menuOpen = false
+
+    private var glow: Glow { Glow(state.pose) }
+    private var adjustable: Bool { state.mode == .manual && !state.toppingUp }
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 0) {
             header
-            battery
-            HStack(spacing: 8) {
-                StatTile(icon: .heart, title: "HEALTH", value: state.health.map { "\($0)%" } ?? "--")
-                StatTile(icon: .cycle, title: "CYCLES", value: state.cycles.map(String.init) ?? "--")
-                StatTile(icon: .thermometer, title: "TEMP", value: state.temperature.map { String(format: "%.1f°C", $0) } ?? "--")
+            SceneView(daypart: state.daypart, pose: state.pose)
+                .overlay(alignment: .bottom) { problemBanner }
+            VStack(spacing: 0) {
+                readout.padding(.top, 5).frame(height: 77)
+                BatteryMeter(percent: state.battery?.percent, limit: state.limit, glow: glow)
+                note.frame(height: 36)
+                stats.frame(height: 42)
+                Spacer(minLength: 0)
+                ModeTabs(mode: state.mode, glow: glow, select: actions.select)
+                ActionButton(toppingUp: state.toppingUp, glow: glow, action: actions.topUp)
+                    .disabled(state.mode == .off)
+                    .padding(.top, 18)
+                    .padding(.bottom, 27)
             }
-            HStack(spacing: 8) {
-                ForEach(Mode.allCases, id: \.self) { mode in
-                    PixelButton(title: mode.rawValue.uppercased(), look: state.mode == mode ? .gold : .normal) { actions.select(mode) }
-                        .accessibilityAddTraits(state.mode == mode ? .isSelected : [])
-                }
-            }
-            limitRow
-            // Always takes a line, so the panel keeps its size between modes.
-            problemOrReason
-            PixelButton(title: state.toppingUp ? "CANCEL TOP UP" : "TOP UP TO 100%", look: state.toppingUp ? .gold : .normal, action: actions.topUp)
-                .disabled(state.mode == .off)
-            PixelToggle(title: "LAUNCH AT LOGIN", isOn: state.launchAtLogin, action: actions.login)
-            PixelButton(title: "QUIT", action: actions.quit)
+            .padding(.horizontal, 20)
         }
-        .padding(16)
-        .frame(width: 312)
+        .frame(width: 320, height: 516)
         .background(Theme.bg)
-        .padding(4)
-        .background(Theme.text)
-        .background(Theme.shadow.offset(x: 8, y: 8))
-        .padding([.trailing, .bottom], 8)
-        .fixedSize()
+        .overlay(alignment: .topTrailing) { if menuOpen { menu } }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in menuOpen = false }
     }
 
     private var header: some View {
-        HStack {
-            Text("PIXELCAP").font(Theme.font(16, bold: true)).foregroundStyle(Theme.text)
-            Spacer()
-            if let status = state.status {
-                Text(status.rawValue)
-                    .font(Theme.font(10, bold: true))
-                    .foregroundStyle(Theme.ink)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 3)
-                    .background(status == .holding ? Theme.gold : status == .onBattery || status == .pluggedIn ? Theme.textMuted : Theme.green)
-            }
-        }
-    }
-
-    private var battery: some View {
-        VStack(spacing: 0) {
-            PixelBatteryBar(percent: state.battery?.percent ?? 0, limit: state.limit,
-                            color: (state.battery?.percent ?? 0) <= 20 ? Theme.red : Theme.green)
-            Text(state.battery.map { "\($0.percent)%" } ?? "--")
-                .font(Theme.font(48, bold: true))
-                .foregroundStyle(Theme.text)
-                .background(Text(state.battery.map { "\($0.percent)%" } ?? "--").font(Theme.font(48, bold: true)).foregroundStyle(Theme.shadow).offset(x: 4, y: 4))
-        }
-    }
-
-    private var limitRow: some View {
         HStack(spacing: 8) {
-            Text("LIMIT").font(Theme.font(10)).foregroundStyle(Theme.textMuted)
+            Bolt().fill(glow.main).frame(width: 13, height: 18)
+            Text("PIXELCAP").font(Theme.font(16, bold: true)).tracking(-1).foregroundStyle(Theme.text)
             Spacer()
-            if state.mode == .manual && !state.toppingUp {
-                PixelButton(title: "<", label: "Lower limit") { actions.step(-1) }
-                    .frame(width: 32)
-                    .disabled(state.limit == Settings.validLimits.first)
+            Button { menuOpen.toggle() } label: {
+                PixelArt(rows: ["##..##..##", "##..##..##"], cell: 3)
+                    .foregroundStyle(menuOpen ? glow.main : Theme.textMuted)
+                    .frame(width: 44, height: 44)
             }
-            Text(state.limit.map { "\($0)%" } ?? "NONE")
-                .font(Theme.font(18, bold: true))
-                .foregroundStyle(state.limit == nil ? Theme.textMuted : Theme.gold)
-                .frame(minWidth: 64, alignment: state.mode == .manual && !state.toppingUp ? .center : .trailing)
-            if state.mode == .manual && !state.toppingUp {
-                PixelButton(title: ">", label: "Raise limit") { actions.step(1) }
-                    .frame(width: 32)
+            .buttonStyle(PressDown())
+            .accessibilityLabel("More options")
+        }
+        .padding(.leading, 18)
+        .padding(.trailing, 14)
+        .frame(height: 44)
+    }
+
+    private var menu: some View {
+        ZStack(alignment: .topTrailing) {
+            // Clicking anywhere else closes the menu.
+            Color.black.opacity(0.35)
+                .contentShape(Rectangle())
+                .onTapGesture { menuOpen = false }
+                .accessibilityHidden(true)
+            VStack(spacing: 0) {
+                PixelToggle(title: "LAUNCH AT LOGIN", isOn: state.launchAtLogin, glow: glow, action: actions.login)
+                Theme.line.frame(height: 2).padding(.vertical, 4)
+                Button(action: actions.quit) {
+                    Text("QUIT PIXELCAP").font(Theme.font(12)).foregroundStyle(Theme.text)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .frame(height: 32)
+                }
+                .buttonStyle(PressDown())
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .frame(width: 210)
+            .background(Theme.bg)
+            .padding(2)
+            .background(Theme.textMuted)
+            .padding(.trailing, 12)
+        }
+        .padding(.top, 44)
+    }
+
+    @ViewBuilder private var problemBanner: some View {
+        if let problem = state.problem {
+            HStack {
+                Text(problem.rawValue)
+                Spacer()
+                if problem != .unsupported {
+                    Button(action: actions.retry) {
+                        Text("RETRY").underline().frame(height: 32)
+                    }
+                    .buttonStyle(PressDown())
+                }
+            }
+            .font(Theme.font(12))
+            .foregroundStyle(Theme.ink)
+            .padding(.horizontal, 20)
+            .frame(height: 32)
+            .background(Theme.red)
+        }
+    }
+
+    private var readout: some View {
+        HStack(spacing: 0) {
+            PixelNumber(text: state.battery.map { "\($0.percent)%" } ?? "--", cell: 5)
+                .foregroundStyle(Theme.text)
+            Spacer(minLength: 8)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 7) {
+                    switch state.status {
+                    case .holding: PixelArt(rows: ["#.#", "#.#", "#.#"], cell: 4)
+                    case .charging: Bolt().frame(width: 9, height: 12)
+                    default: EmptyView()
+                    }
+                    Text(state.status?.rawValue ?? "NO BATTERY").font(Theme.font(state.status == .onBattery || state.status == .pluggedIn ? 12 : 14, bold: true))
+                }
+                .foregroundStyle(glow.main)
+                Text(state.limit.map { "LIMIT \($0)%" } ?? "NO LIMIT").font(Theme.font(12)).foregroundStyle(Theme.textMuted)
+            }
+            .fixedSize()
+        }
+    }
+
+    /// Why the limit is what it is, or the controls for changing it.
+    private var note: some View {
+        HStack(spacing: 4) {
+            Text(message).font(Theme.font(12)).foregroundStyle(Theme.textMuted).fixedSize()
+            Spacer(minLength: 0)
+            if adjustable {
+                StepButton(rows: StepButton.minus, label: "Lower limit", glow: glow) { actions.step(-1) }
+                    .disabled(state.limit == Settings.validLimits.first)
+                StepButton(rows: StepButton.plus, label: "Raise limit", glow: glow) { actions.step(1) }
                     .disabled(state.limit == Settings.validLimits.last)
             }
         }
-        .frame(height: 32)
-    }
-
-    private var problemOrReason: some View {
-        HStack {
-            if let problem = state.problem {
-                Text(problem.rawValue).foregroundStyle(Theme.red)
-                Spacer()
-                if problem != .unsupported {
-                    PixelButton(title: "RETRY", action: actions.retry).frame(width: 72)
-                }
-            } else {
-                Text(message).foregroundStyle(Theme.textMuted)
-                Spacer()
-            }
-        }
-        .font(Theme.font(10))
-        .lineLimit(1)
-        .frame(height: 32)
     }
 
     private var message: String {
         if state.toppingUp { return "CHARGING TO 100% ONCE" }
         switch state.mode {
         case .auto: return state.reason
-        case .manual: return "YOU SET THIS LIMIT"
+        case .manual: return "CHANGE LIMIT"
         case .off: return "MACOS IS IN CHARGE"
+        }
+    }
+
+    private var stats: some View {
+        HStack(alignment: .top) {
+            Stat(title: "HEALTH", value: state.health.map { "\($0)%" } ?? "--")
+            Spacer()
+            Stat(title: "CYCLES", value: state.cycles.map(String.init) ?? "--")
+            Spacer()
+            Stat(title: "TEMP", value: state.temperature.map { String(format: "%.1f°C", $0) } ?? "--")
         }
     }
 }

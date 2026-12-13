@@ -12,6 +12,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var temperature: Double?
     @Published private(set) var problem: PanelState.Problem?
     @Published private(set) var launchAtLogin = false
+    @Published private(set) var daypart = Daypart(at: .now, calendar: .autoupdatingCurrent)
 
     private let stores: Stores
     private let limiter: ChargeLimiting
@@ -21,6 +22,7 @@ final class AppModel: ObservableObject {
     private var lastPlanned = Date.distantPast
     private var lastHealth = Date.distantPast
     private var quitting = false
+    private var sceneTimer: Timer?
 
     init(stores: Stores = .standard, limiter: ChargeLimiting = PowerUILimiter()) {
         self.stores = stores
@@ -46,7 +48,26 @@ final class AppModel: ObservableObject {
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.sample(recheck: true) }
         }
+        for name in [Notification.Name.NSSystemClockDidChange, .NSSystemTimeZoneDidChange] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.updateScene() }
+            }
+        }
         sample(recheck: true)
+    }
+
+    /// Picks the backdrop for the current time and wakes up for the next change.
+    private func updateScene(now: Date = .now) {
+        let calendar = Calendar.autoupdatingCurrent
+        let current = Daypart(at: now, calendar: calendar)
+        if current != daypart { daypart = current }
+        sceneTimer?.invalidate()
+        guard let next = Daypart.nextChange(after: now, calendar: calendar) else { return }
+        let timer = Timer(fire: next, interval: 0, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.updateScene() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        sceneTimer = timer
     }
 
     // MARK: Owner's choices
@@ -90,6 +111,7 @@ final class AppModel: ObservableObject {
     /// Records the battery's state and re-checks the limit when something that
     /// matters has changed.
     func sample(recheck: Bool = false) {
+        updateScene()
         temperature = BatteryReader.temperature()
         cycles = BatteryReader.cycles()
         refreshHealth()
@@ -193,7 +215,8 @@ final class AppModel: ObservableObject {
             reason: plan.text,
             toppingUp: settings.topUp != nil,
             launchAtLogin: launchAtLogin,
-            problem: problem
+            problem: problem,
+            daypart: daypart
         )
     }
 }
