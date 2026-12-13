@@ -155,6 +155,8 @@ The 12-hour window means the limit rises the evening before a busy morning, sinc
 
 Its GRAPHS tab (`UsageCharts`) covers the last 28 days, finished stretches only: the biggest drop each day, the average of those by weekday, and how often the Mac is unplugged at each hour. A dashed line at 60% marks where a drop needs more than an 80% limit. Days not recorded leave a gap; recorded days without unplugged use show a stub. Pointing at a bar shows its value.
 
+The approved look is `Design/Concepts/nerds-numbers.png` and `nerds-graphs.png`: VOLT in the lab above two tabs. This page is always cyan, to match the lab's lights.
+
 ### 5.4 Quit and uninstall
 
 - **Quit keeps the limit on.** In AUTO, or during a top up, set the limit to 80 (AUTO) or the manual value first, so the Mac isn't left at 100% with nothing managing it.
@@ -235,8 +237,8 @@ The status label always gives the precise state.
 
 ### 7.3 Lettering and art
 
-- Silkscreen (SIL OFL) at 12 and 16 pt, 14 for status. Numbers with `%` and `°` use our own glyphs in `PixelText.swift`.
-- `Resources/Art` holds the six shipped images, scaled for Retina from `Design/`. Originals and mockups aren't shipped.
+- Silkscreen (SIL OFL) at 12 and 16 pt, 14 for status. On the main panel, numbers with `%` and `°` use our own glyphs in `PixelText.swift`.
+- `Resources/Art` holds the seven shipped images, scaled for Retina from `Design/`. Originals and mockups aren't shipped.
 - Menu bar icon: an 18 × 18 pt template image with 0–4 bars, a bolt when charging and a lock when holding.
 - App icon: `Scripts/make-icons.sh`.
 

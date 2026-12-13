@@ -209,9 +209,9 @@ import Testing
         try await click(284, 22)
         try await click(200, 100)  // for the nerds
         try await click(66, 409)   // AUTO isn't on that page
-        try await click(230, 62)   // graphs
+        try await click(230, 141)  // graphs
         #expect(log.isEmpty)
-        try await click(26, 22)    // back
+        try await click(26, 19)    // back
         try await click(66, 409)
         #expect(log == ["auto"])
         // Closing the panel goes back to the main page.
@@ -251,7 +251,7 @@ import Testing
 
     @Test @MainActor func artworkLoads() throws {
         Art.folder = resources.appending(path: "Art")
-        #expect(Art.names.count == 6)
+        #expect(Art.names.count == 7)
         for name in Art.names {
             let image = try #require(Art.image(name), "missing \(name)")
             let pixels = try #require(image.representations.first)
@@ -305,11 +305,11 @@ import Testing
         (ready.stretches, ready.biggestDrop, ready.weekdays, ready.weekendDays) = (126, 88, 20, 3)
         (ready.dayName, ready.usual, ready.routine) = ("WEDNESDAY", 35, 75)
         let nerds = HStack(spacing: 24) {
-            NerdsView(insight: insight, glow: Glow(.holding)) {}.frame(width: 320, height: 516).background(Theme.bg)
-            NerdsView(insight: ready, glow: Glow(.charging)) {}.frame(width: 320, height: 516).background(Theme.bg)
-            NerdsView(insight: ready, charts: UsageCharts(history: UsageHistory(), now: .now, calendar: .current), glow: Glow(.holding), page: .graphs) {}
+            NerdsView(insight: insight) {}.frame(width: 320, height: 516).background(Theme.bg)
+            NerdsView(insight: ready) {}.frame(width: 320, height: 516).background(Theme.bg)
+            NerdsView(insight: ready, charts: UsageCharts(history: UsageHistory(), now: .now, calendar: .current), page: .graphs) {}
                 .frame(width: 320, height: 516).background(Theme.bg)
-            NerdsView(insight: ready, charts: sampleCharts, glow: Glow(.charging), page: .graphs) {}
+            NerdsView(insight: ready, charts: sampleCharts, page: .graphs) {}
                 .frame(width: 320, height: 516).background(Theme.bg)
             BarChart(title: "DAILY DROP", bars: sampleCharts.days.map { .init(label: $0.label, value: $0.drop) }, ticks: [], line: 60, glow: Glow(.hot), hovered: 9)
                 .padding(20).background(Theme.bg)

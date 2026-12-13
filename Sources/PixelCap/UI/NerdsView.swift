@@ -1,21 +1,28 @@
 import PixelCapCore
 import SwiftUI
 
-/// How AUTO learns, with the numbers it's working from right now.
+/// How AUTO learns, with the numbers it's working from right now. Laid out from
+/// Design/Concepts/nerds-numbers.png and nerds-graphs.png.
 struct NerdsView: View {
     enum Page: String, CaseIterable { case numbers, graphs }
 
     var insight: Insight
     var charts: UsageCharts?
-    var glow: Glow
     @State var page = Page.numbers
     var back: () -> Void
+
+    /// Always cyan, to match the lights in the lab.
+    private let glow = Glow(.holding)
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
-            PixelTabs(items: Page.allCases, selected: page, title: { $0.rawValue.uppercased() }, glow: glow) { page = $0 }
-                .padding(.horizontal, 20)
+            if let lab = Art.image(Art.lab) {
+                Image(nsImage: lab).resizable().frame(width: 320, height: 78).accessibilityHidden(true)
+            }
+            PixelTabs(items: Page.allCases, selected: page, title: { $0.rawValue.uppercased() }, glow: glow, height: 32, bold: true) { page = $0 }
+                .padding(.horizontal, 18)
+                .padding(.top, 9)
             switch page {
             case .numbers: numbers
             case .graphs: if let charts { GraphsPage(charts: charts, glow: glow) }
@@ -24,81 +31,82 @@ struct NerdsView: View {
         .frame(maxHeight: .infinity, alignment: .top)
     }
 
-    private var numbers: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            note("NO NEURAL NET. JUST YOUR PAST DAYS AND SOME MATHS.")
-            step("1 WATCH")
-            row("UNPLUGGED STRETCHES") { number("\(insight.stretches)") }
-            row("BIGGEST DROP") { number(percent(insight.biggestDrop)) }
-            step("2 COMPARE")
-            days("WEEKDAYS", insight.weekdays, of: LimitPlanner.weekdaysNeeded)
-            days("WEEKEND DAYS", insight.weekendDays, of: LimitPlanner.weekendDaysNeeded)
-            step("3 DECIDE")
-            row("MOST DAYS USE") { number(percent(insight.usual)) }
-            row("\(insight.dayName) ROUTINE") { number(percent(insight.routine)) }
-            row("SAFETY RESERVE") { number(percent(LimitPlanner.reserve)) }
-            row("AUTO'S PICK", highlighted: true) { number(percent(insight.plan.limit)) }
-            Spacer(minLength: 0)
-            note("IT LOOKS 12 HOURS AHEAD. YOUR HISTORY STAYS HERE.")
-        }
-        .padding(.horizontal, 20)
-        .padding(.top, 12)
-        .padding(.bottom, 16)
-    }
-
     private var header: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 0) {
             Button(action: back) {
-                PixelArt(rows: ["...#", "..##", ".##.", "##..", ".##.", "..##", "...#"], cell: 2)
+                PixelArt(rows: ["...##", "..##.", ".##..", "##...", ".##..", "..##.", "...##"], cell: 2.5)
                     .foregroundStyle(glow.main)
-                    .frame(width: 36, height: 44)
+                    .padding(.leading, 18)
+                    .frame(width: 39, height: 38, alignment: .leading)
             }
             .buttonStyle(PressDown())
             .accessibilityLabel("Back")
-            Text("FOR THE NERDS").font(Theme.font(16, bold: true)).tracking(-1).foregroundStyle(Theme.text)
-            Spacer()
+            Text("FOR THE NERDS").font(Theme.font(16, bold: true)).foregroundStyle(Theme.text)
         }
-        .padding(.leading, 8)
-        .frame(height: 44)
+        .frame(height: 38)
+    }
+
+    private var numbers: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            note("NO NEURAL NET. JUST YOUR PAST DAYS\nAND SOME MATHS.").padding(.top, 8).frame(height: 46, alignment: .top)
+            step(1, "WATCH")
+            row("UNPLUGGED STRETCHES") { value("\(insight.stretches)") }
+            row("BIGGEST DROP") { value(percent(insight.biggestDrop)) }.padding(.bottom, 9.5)
+            step(2, "COMPARE")
+            days("WEEKDAYS", insight.weekdays, of: LimitPlanner.weekdaysNeeded)
+            days("WEEKEND DAYS", insight.weekendDays, of: LimitPlanner.weekendDaysNeeded).padding(.bottom, 9.5)
+            step(3, "DECIDE")
+            row("MOST DAYS USE", height: 20) { value(percent(insight.usual)) }
+            row("\(insight.dayName) ROUTINE", height: 20) { value(percent(insight.routine)) }
+            row("SAFETY RESERVE", height: 20) { value(percent(LimitPlanner.reserve)) }
+            row("AUTO'S PICK", height: 22, highlighted: true) { value(percent(insight.plan.limit)) }
+            note("IT LOOKS 12 HOURS AHEAD. YOUR\nHISTORY STAYS ON THIS MAC.").padding(.top, 2)
+        }
+        .padding(.horizontal, 18)
     }
 
     private func note(_ text: String) -> some View {
-        Text(text).font(Theme.font(12)).foregroundStyle(Theme.textMuted).lineSpacing(3)
-            .fixedSize(horizontal: false, vertical: true)
+        Text(text).font(Theme.font(12)).foregroundStyle(Theme.textMuted).fixedSize()
     }
 
-    private func step(_ title: String) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Theme.line.frame(height: 2)
-            Text(title).font(Theme.font(12, bold: true)).foregroundStyle(glow.main)
+    private func step(_ number: Int, _ title: String) -> some View {
+        VStack(alignment: .leading, spacing: 7.5) {
+            Theme.line.frame(height: 1.5)
+            HStack(spacing: 8) {
+                Text("\(number)").foregroundStyle(Theme.bg).frame(width: 19, height: 17).background(glow.main)
+                Text(title).foregroundStyle(glow.main)
+            }
+            .font(Theme.font(12, bold: true))
+            .frame(height: 17)
         }
-        .padding(.top, 12)
-        .padding(.bottom, 4)
+        .padding(.bottom, 1.5)
+        .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
     }
 
-    private func row(_ title: String, highlighted: Bool = false, @ViewBuilder value: () -> some View) -> some View {
+    private func row(_ title: String, height: CGFloat = 22, highlighted: Bool = false, @ViewBuilder value: () -> some View) -> some View {
         HStack {
-            Text(title).font(Theme.font(12)).foregroundStyle(highlighted ? Theme.text : Theme.textMuted)
+            Text(title).font(Theme.font(12, bold: highlighted)).foregroundStyle(highlighted ? Theme.text : Theme.textMuted)
             Spacer()
             value().foregroundStyle(highlighted ? glow.main : Theme.text)
         }
-        .frame(height: 25)
+        .frame(height: height)
         .accessibilityElement(children: .combine)
     }
 
     /// One block per day still needed before AUTO starts planning.
     private func days(_ title: String, _ seen: Int, of needed: Int) -> some View {
         row(title) {
-            HStack(spacing: 8) {
+            HStack(spacing: 0) {
                 HStack(spacing: 2) {
-                    ForEach(0..<needed, id: \.self) { ($0 < seen ? glow.main : Theme.track).frame(width: 6, height: 12) }
+                    ForEach(0..<needed, id: \.self) { ($0 < seen ? glow.main : Theme.line).frame(width: 7, height: 11.5) }
                 }
-                Text(seen < needed ? "\(seen)/\(needed)" : "READY").font(Theme.font(12)).frame(width: 46, alignment: .trailing)
+                Text(seen < needed ? "\(seen)/\(needed)" : "READY").font(Theme.font(12, bold: seen >= needed)).frame(width: 60, alignment: .trailing)
             }
         }
     }
 
-    private func number(_ text: String) -> some View { PixelNumber(text: text, cell: 1.5) }
+    /// Not bold: Silkscreen's bold "%" looks like a "Z".
+    private func value(_ text: String) -> some View { Text(text).font(Theme.font(12)) }
     private func percent(_ value: Int?) -> String { value.map { "\($0)%" } ?? "--" }
 }
