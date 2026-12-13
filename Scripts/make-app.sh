@@ -1,0 +1,21 @@
+#!/bin/bash
+# Builds dist/PixelCap.app. Usage: make-app.sh <version>
+set -euo pipefail
+cd "$(dirname "$0")/.."
+version="${1:-0.0.0}"
+app="dist/PixelCap.app"
+
+swift build -c release --product PixelCap
+binary="$(swift build -c release --show-bin-path)/PixelCap"
+Scripts/make-icons.sh
+
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/Fonts"
+cp "$binary" "$app/Contents/MacOS/PixelCap"
+cp Resources/Info.plist "$app/Contents/Info.plist"
+cp Resources/Fonts/*.ttf "$app/Contents/Resources/Fonts/"
+cp Resources/OFL.txt LICENSE dist/AppIcon.icns "$app/Contents/Resources/"
+plutil -replace CFBundleShortVersionString -string "$version" "$app/Contents/Info.plist"
+plutil -replace CFBundleVersion -string "$version" "$app/Contents/Info.plist"
+codesign --force --sign - "$app"
+codesign --verify --strict "$app"
+echo "Built $app ($version)"

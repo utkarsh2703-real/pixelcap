@@ -1,0 +1,199 @@
+import AppKit
+import PixelCapCore
+import ServiceManagement
+
+@MainActor
+final class AppModel: ObservableObject {
+    @Published private(set) var settings: Settings
+    @Published private(set) var battery: BatteryInfo?
+    @Published private(set) var plan: Plan
+    @Published private(set) var cycles: Int?
+    @Published private(set) var health: Int?
+    @Published private(set) var temperature: Double?
+    @Published private(set) var problem: PanelState.Problem?
+    @Published private(set) var launchAtLogin = false
+
+    private let stores: Stores
+    private let limiter: ChargeLimiting
+    private let queue = DispatchQueue(label: "com.pixelcap.limiter")
+    private var history: UsageHistory
+    private var watcher: PowerSourceWatcher?
+    private var lastPlanned = Date.distantPast
+    private var lastHealth = Date.distantPast
+    private var quitting = false
+
+    init(stores: Stores = .standard, limiter: ChargeLimiting = PowerUILimiter()) {
+        self.stores = stores
+        self.limiter = limiter
+        settings = stores.loadSettings()
+        history = stores.loadHistory()
+        plan = LimitPlanner.plan(history: history, now: .now, calendar: .current)
+    }
+
+    func start() {
+        if stores.isFirstRun, Bundle.main.bundlePath.hasPrefix("/Applications/") {
+            try? SMAppService.mainApp.register()
+        }
+        launchAtLogin = SMAppService.mainApp.status == .enabled
+
+        watcher = PowerSourceWatcher { [weak self] in
+            MainActor.assumeIsolated { self?.sample() }
+        }
+        let timer = Timer(timeInterval: 60, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.sample() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.sample(recheck: true) }
+        }
+        sample(recheck: true)
+    }
+
+    // MARK: Owner's choices
+
+    func select(_ mode: Mode) {
+        settings.mode = mode
+        if mode == .off { settings.topUp = nil }
+        commit()
+    }
+
+    func stepManualLimit(_ direction: Int) {
+        guard let index = Settings.validLimits.firstIndex(of: settings.manualLimit),
+              Settings.validLimits.indices.contains(index + direction)
+        else { return }
+        try? settings.setManualLimit(Settings.validLimits[index + direction])
+        commit()
+    }
+
+    func toggleTopUp() {
+        settings.topUp = settings.topUp == nil ? TopUp() : nil
+        commit()
+    }
+
+    func toggleLaunchAtLogin() {
+        do {
+            if launchAtLogin { try SMAppService.mainApp.unregister() } else { try SMAppService.mainApp.register() }
+            problem = nil
+        } catch {
+            problem = .loginItem
+        }
+        launchAtLogin = SMAppService.mainApp.status == .enabled
+    }
+
+    func retry() {
+        problem = nil
+        commit()
+    }
+
+    // MARK: Sampling
+
+    /// Records the battery's state and re-checks the limit when something that
+    /// matters has changed.
+    func sample(recheck: Bool = false) {
+        temperature = BatteryReader.temperature()
+        cycles = BatteryReader.cycles()
+        refreshHealth()
+        guard let now = BatteryReader.battery() else { return }
+        let plugChanged = battery?.onAC != now.onAC
+        battery = now
+        remember(now)
+
+        let topUp = LimitPolicy.advance(settings.topUp, battery: now)
+        let topUpEnded = settings.topUp != nil && topUp == nil
+        if topUp != settings.topUp {
+            settings.topUp = topUp
+            save()
+        }
+        if recheck || plugChanged || topUpEnded || Date.now.timeIntervalSince(lastPlanned) >= 3600 {
+            lastPlanned = .now
+            plan = LimitPlanner.plan(history: history, now: .now, calendar: .current)
+            apply(LimitPolicy.target(settings, planned: plan.limit))
+        }
+    }
+
+    private func remember(_ battery: BatteryInfo) {
+        let before = history
+        history.record(percent: battery.percent, onAC: battery.onAC, at: .now, calendar: .current)
+        // Skip the writes that would only move the open session's end time.
+        if before.sessions != history.sessions || before.days != history.days
+            || before.open?.start != history.open?.start || before.open?.endPercent != history.open?.endPercent {
+            try? stores.save(history)
+        }
+    }
+
+    private func refreshHealth() {
+        guard Date.now.timeIntervalSince(lastHealth) > 86400 else { return }
+        lastHealth = .now
+        DispatchQueue.global(qos: .utility).async {
+            let value = BatteryReader.health()
+            DispatchQueue.main.async { self.health = value }
+        }
+    }
+
+    // MARK: Applying
+
+    private func commit() {
+        save()
+        apply(LimitPolicy.target(settings, planned: plan.limit))
+    }
+
+    private func save() {
+        do { try stores.save(settings) } catch { problem = .storage }
+    }
+
+    private func apply(_ target: Int?, then done: (@MainActor () -> Void)? = nil) {
+        if quitting && done == nil { return }
+        let limiter = limiter
+        queue.async {
+            var failure: PanelState.Problem?
+            if limiter is PowerUILimiter, PowerUILimiter.unsupportedReason() != nil {
+                failure = .unsupported
+            } else {
+                let saved = DispatchQueue.main.sync { self.settings.savedOptimizedCharging }
+                do {
+                    try LimitApplier.apply(target: target, saved: saved, to: limiter, save: { value in
+                        try DispatchQueue.main.sync {
+                            self.settings.savedOptimizedCharging = value
+                            try self.stores.save(self.settings)
+                        }
+                    })
+                } catch {
+                    NSLog("PixelCap: %@", String(describing: error))
+                    failure = .limitNotSet
+                }
+            }
+            DispatchQueue.main.async {
+                self.problem = failure
+                done?()
+            }
+        }
+    }
+
+    /// Leaves a safe limit behind, then calls `done`.
+    func prepareToQuit(_ done: @escaping @MainActor () -> Void) {
+        quitting = true
+        try? stores.save(history)
+        settings.topUp = nil
+        save()
+        apply(LimitPolicy.quitTarget(settings), then: done)
+    }
+
+    // MARK: Display
+
+    var panel: PanelState {
+        let limit = LimitPolicy.target(settings, planned: plan.limit)
+        return PanelState(
+            battery: battery,
+            status: battery.map { StatusLabel(battery: $0, limit: limit) },
+            health: health,
+            cycles: cycles,
+            temperature: temperature,
+            mode: settings.mode,
+            limit: limit,
+            reason: plan.text,
+            toppingUp: settings.topUp != nil,
+            launchAtLogin: launchAtLogin,
+            problem: problem
+        )
+    }
+}
