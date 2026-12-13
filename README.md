@@ -11,7 +11,7 @@ The panel stars VOLT, who reacts to your battery on a rooftop that turns from da
 
 Curious how AUTO decides? Open the **···** menu and choose **FOR THE NERDS** to see what it has recorded and the sums behind its pick, with graphs of your last four weeks.
 
-Your usage history stays on your Mac. PixelCap makes no network requests.
+Your usage history stays on your Mac. PixelCap goes online only to check GitHub for a new version once a day.
 
 ## Requirements
 
@@ -22,6 +22,10 @@ An Apple silicon MacBook on macOS 26.4 or later. Tested only on macOS 27.2.1 (Ma
 1. Open the `.dmg` and drag PixelCap to Applications.
 2. Open PixelCap. macOS blocks it the first time because the app isn't notarized.
 3. Go to System Settings > Privacy & Security, scroll down and click **Open Anyway**.
+
+## Update
+
+When there's a new version, an **UPDATE** button appears at the top of the panel. Click it and PixelCap installs the update and reopens. It only accepts updates signed with the developer's key.
 
 ## Uninstall
 
