@@ -1,0 +1,10 @@
+#!/bin/bash
+# Packs dist/PixelCap.app into a disk image. Usage: make-dmg.sh <version>
+set -euo pipefail
+cd "$(dirname "$0")/.."
+version="${1:-0.0.0}"
+stage="$(mktemp -d)"
+cp -R dist/PixelCap.app "$stage/"
+ln -s /Applications "$stage/Applications"
+hdiutil create -quiet -volname PixelCap -srcfolder "$stage" -format UDZO -ov "dist/PixelCap-$version.dmg"
+echo "Built dist/PixelCap-$version.dmg"

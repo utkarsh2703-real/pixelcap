@@ -1,0 +1,53 @@
+# PixelCap
+
+A pixel-art menu bar app that looks after your MacBook's battery. It keeps the charge limit at 80%, learns when you spend long stretches away from the charger, and raises the limit ahead of them.
+
+- **AUTO** picks a limit from 80% to 100% and tells you why. It stays at 80% until it has seen 10 weekdays (or 4 weekend days).
+- **MANUAL** uses the limit you choose: 80, 85, 90, 95 or 100%.
+- **OFF** hands charging back to macOS.
+- **TOP UP TO 100%** charges fully once, then goes back to your limit.
+
+Your usage history stays on your Mac. PixelCap makes no network requests.
+
+## Requirements
+
+An Apple silicon MacBook on macOS 26.4 or later. Tested only on macOS 27.2.1 (MacBook Air M4).
+
+## Install
+
+1. Open the `.dmg` and drag PixelCap to Applications.
+2. Open PixelCap. macOS blocks it the first time because the app isn't notarized.
+3. Go to System Settings > Privacy & Security, scroll down and click **Open Anyway**.
+
+## Uninstall
+
+Choose **OFF** in PixelCap first. Dragging the app to the Trash while a limit is on leaves that limit in place. Then quit PixelCap and trash it.
+
+From the source folder, `Scripts/uninstall.sh` restores charging and lists what to trash.
+
+If PixelCap is already gone, turn the limit off in System Settings > Battery > (i) next to Charging.
+
+## Good to know
+
+- macOS enforces the limit, so it holds while PixelCap is closed. Quitting leaves it at 80% (AUTO) or your chosen value (MANUAL).
+- PixelCap turns off Apple's Optimized Battery Charging while it's in control, because the two would compete. OFF restores it.
+- macOS may charge to 100% now and then to recalibrate, and may drain down to a lower limit while plugged in.
+- PixelCap uses a private macOS interface. If an update changes it, PixelCap shows `UNSUPPORTED MACOS VERSION` and changes nothing.
+
+## Build
+
+Needs only the Command Line Tools (`xcode-select --install`).
+
+```
+make test
+make dmg VERSION=1.0.0
+```
+
+To render screenshots of the panel: `PIXELCAP_SNAPSHOTS=/some/folder swift test`.
+
+## Credits
+
+- [charlie0129/batt](https://github.com/charlie0129/batt) (GPL-2.0), for documenting how charge limits work on macOS 27. No code from it is used.
+- Silkscreen font by Jason Kottke (SIL OFL 1.1, see `Resources/OFL.txt`).
+
+PixelCap is released under the MIT License.
