@@ -7,6 +7,8 @@ A pixel-art menu bar app that looks after your MacBook's battery. It keeps the c
 - **OFF** hands charging back to macOS.
 - **TOP UP TO 100%** charges fully once, then goes back to your limit.
 
+The panel stars VOLT, who reacts to your battery on a rooftop that turns from day to night with your clock.
+
 Your usage history stays on your Mac. PixelCap makes no network requests.
 
 ## Requirements

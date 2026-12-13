@@ -76,9 +76,8 @@ final class PanelWindow: NSPanel {
         host = NSHostingView(rootView: AnyView(rootView))
         super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
         contentView = host
-        isOpaque = false
-        backgroundColor = .clear
-        hasShadow = false
+        backgroundColor = NSColor(Theme.bg)
+        hasShadow = true
         level = .popUpMenu
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         isReleasedWhenClosed = false
