@@ -9,6 +9,7 @@ struct PanelState {
         case loginItem = "COULDN'T CHANGE LOGIN"
         case storage = "COULDN'T SAVE SETTINGS"
         case update = "COULDN'T UPDATE"
+        case reminders = "NOTIFICATIONS BLOCKED"
     }
 
     enum Update: Equatable { case available(String), installing }
@@ -23,6 +24,7 @@ struct PanelState {
     var reason: String
     var toppingUp: Bool
     var launchAtLogin: Bool
+    var reminders = false
     var problem: Problem?
     var daypart = Daypart.night
     var insight: Insight?
@@ -37,6 +39,7 @@ struct PanelActions {
     var step: (Int) -> Void = { _ in }
     var topUp: () -> Void = {}
     var login: () -> Void = {}
+    var reminders: () -> Void = {}
     var retry: () -> Void = {}
     var update: () -> Void = {}
     var quit: () -> Void = {}
@@ -51,6 +54,7 @@ struct LivePanel: View {
             step: model.stepManualLimit,
             topUp: model.toggleTopUp,
             login: model.toggleLaunchAtLogin,
+            reminders: model.toggleReminders,
             retry: model.retry,
             update: model.installUpdate,
             quit: { NSApp.terminate(nil) }))
@@ -149,6 +153,7 @@ struct PanelView: View {
                 .accessibilityHidden(true)
             VStack(spacing: 0) {
                 PixelToggle(title: "LAUNCH AT LOGIN", isOn: state.launchAtLogin, glow: glow, action: actions.login)
+                PixelToggle(title: "REMINDERS", isOn: state.reminders, glow: glow, action: actions.reminders)
                 menuItem("FOR THE NERDS") { (menuOpen, nerdsOpen) = (false, true) }
                 Theme.line.frame(height: 2).padding(.vertical, 4)
                 menuItem("QUIT PIXELCAP", action: actions.quit)

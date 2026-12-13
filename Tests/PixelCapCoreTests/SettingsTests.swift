@@ -34,3 +34,9 @@ import Testing
     #expect(Settings.load(from: Data(#"{"version":1,"mode":"manual","manualLimit":42}"#.utf8)) == .defaults)
     #expect(Settings.load(from: Data(#"{"version":9,"mode":"manual","manualLimit":90}"#.utf8)) == .defaults)
 }
+
+@Test func settingsFromBeforeRemindersStillLoad() throws {
+    let old = Settings.load(from: Data(#"{"version":1,"mode":"manual","manualLimit":90,"savedOptimizedCharging":true}"#.utf8))
+    #expect(old.mode == .manual && old.manualLimit == 90 && old.savedOptimizedCharging == true)
+    #expect(old.reminders == nil && old.lastPlugInReminder == nil)
+}
