@@ -23,7 +23,7 @@ public struct Plan: Equatable, Sendable {
         }
     }
 
-    static func clock(_ hour: Int) -> String {
+    public static func clock(_ hour: Int) -> String {
         "\(hour % 12 == 0 ? 12 : hour % 12)\(hour < 12 ? "AM" : "PM")"
     }
 }
@@ -49,6 +49,8 @@ public struct Insight: Equatable, Sendable {
 /// time on similar days.
 public enum LimitPlanner {
     static let baseLimit = 80
+    /// A stretch that uses more than this needs a limit above 80%.
+    public static let comfortableDrop = baseLimit - reserve
     public static let reserve = 20
     static let lookBackDays = 28
     static let window: TimeInterval = 12 * 3600
@@ -56,7 +58,7 @@ public enum LimitPlanner {
     static let dayTypeShift: TimeInterval = 6 * 3600
     public static let weekdaysNeeded = 10
     public static let weekendDaysNeeded = 4
-    private static let dayNames = ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"]
+    static let dayNames = ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"]
 
     public static func plan(history: UsageHistory, now: Date, calendar: Calendar) -> Plan {
         explain(history: history, now: now, calendar: calendar).plan

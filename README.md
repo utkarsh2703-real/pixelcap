@@ -9,7 +9,7 @@ A pixel-art menu bar app that looks after your MacBook's battery. It keeps the c
 
 The panel stars VOLT, who reacts to your battery on a rooftop that turns from day to night with your clock.
 
-Curious how AUTO decides? Open the **···** menu and choose **FOR THE NERDS** to see what it has recorded and the sums behind its pick.
+Curious how AUTO decides? Open the **···** menu and choose **FOR THE NERDS** to see what it has recorded and the sums behind its pick, with graphs of your last four weeks.
 
 Your usage history stays on your Mac. PixelCap makes no network requests.
 

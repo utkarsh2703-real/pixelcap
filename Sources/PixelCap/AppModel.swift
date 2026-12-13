@@ -7,6 +7,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var settings: Settings
     @Published private(set) var battery: BatteryInfo?
     @Published private(set) var insight: Insight
+    @Published private(set) var charts: UsageCharts
     @Published private(set) var cycles: Int?
     @Published private(set) var health: Int?
     @Published private(set) var temperature: Double?
@@ -31,6 +32,7 @@ final class AppModel: ObservableObject {
         settings = stores.loadSettings()
         history = stores.loadHistory()
         insight = LimitPlanner.explain(history: history, now: .now, calendar: .current)
+        charts = UsageCharts(history: history, now: .now, calendar: .current)
     }
 
     func start() {
@@ -130,6 +132,7 @@ final class AppModel: ObservableObject {
         if recheck || plugChanged || topUpEnded || Date.now.timeIntervalSince(lastPlanned) >= 3600 {
             lastPlanned = .now
             insight = LimitPlanner.explain(history: history, now: .now, calendar: .current)
+            charts = UsageCharts(history: history, now: .now, calendar: .current)
             apply(LimitPolicy.target(settings, planned: plan.limit))
         }
     }
@@ -218,7 +221,8 @@ final class AppModel: ObservableObject {
             launchAtLogin: launchAtLogin,
             problem: problem,
             daypart: daypart,
-            insight: insight
+            insight: insight,
+            charts: charts
         )
     }
 }
