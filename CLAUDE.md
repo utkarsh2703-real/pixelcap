@@ -175,7 +175,7 @@ JSON in `~/Library/Application Support/PixelCap/`: `settings.json` and `history.
 - Then swap the app, quit as in §5.4 (but keep a running top up), and reopen.
 - The private key is in the owner's login Keychain as `PixelCap update key` and in the GitHub secret `PIXELCAP_UPDATE_KEY`. Never in git. If it's lost, installed copies can't update themselves.
 
-Rehearsed on this Mac 2026-12-13 from a local server: a copy in `/Applications` replaced itself without a macOS prompt and reopened in about a second.
+Rehearsed on this Mac 2026-12-13 from a local server: a copy in `/Applications` replaced itself without a macOS prompt and reopened in about a second. Repeated the same day from GitHub, updating to the published v0.5.0.
 
 ---
 
@@ -309,7 +309,7 @@ macOS may occasionally charge to 100% to recalibrate, and may drain down to a ne
 
 ## 11. Milestones
 
-**Status 2026-12-13:** the code for M1 to M6 is written, builds, and passes its unit tests. CI is green on GitHub. Still open: the manual checklist (§9.2), and the v1.0.0 release.
+**Status 2026-12-13:** the code for M1 to M6 is written, builds, and passes its unit tests. CI is green on GitHub. v0.5.0 is released and installed. Still open: the manual checklist (§9.2), and the v1.0.0 release.
 
 | M | Deliverable | Done when |
 |---|---|---|
