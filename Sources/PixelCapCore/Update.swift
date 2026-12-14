@@ -38,7 +38,7 @@ public struct Release: Equatable, Sendable {
         }
         guard let reply = try? JSONDecoder().decode(Reply.self, from: data), let version = AppVersion(reply.tag_name) else { return nil }
         func link(_ name: String) -> URL? {
-            reply.assets.first { $0.name == name && $0.browser_download_url.scheme == "https" }?.browser_download_url
+            reply.assets.first { $0.name == name && $0.browser_download_url.scheme == "https" && $0.browser_download_url.host() == "github.com" }?.browser_download_url
         }
         guard let archive = link("PixelCap-\(version).zip"), let signature = link("PixelCap-\(version).zip.sig") else { return nil }
         self.init(version: version, archive: archive, signature: signature)
