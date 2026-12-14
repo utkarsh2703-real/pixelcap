@@ -226,9 +226,9 @@ The approved look is `Design/Concepts/day-night.png`; `Design/Concepts/IMPLEMENT
 
 A status item opens a borderless window. `MenuBarExtra` isn't used because its window has rounded corners.
 
-The motion in `Design/Phase1/motion-spec.md` is approved and being built; until it lands, the text below describes the app.
+**Motion** follows `Design/Phase1/motion-spec.md`; its numbers are in `UI/Motion.swift` and tested against `motion-values.json`. Everything takes under 350 ms, continues from what's on screen when interrupted, is instant with Reduce Motion, and stops when done. Animate shapes, not a `Canvas`: animating one made macOS set aside 50 to 90 MB for a moment. Measured 2026-12-14: no CPU use at rest, and about 8 MB more memory than v0.6.1.
 
-It opens out of the menu bar icon and closes back into it with a genie effect (`Genie.swift`, 0.4 s, reversible midway, skipped with Reduce Motion). macOS has no public API for the Dock's version, so ours bends a picture of the panel. Clicking the icon again, clicking elsewhere or pressing Escape closes it. The system owns the icon, so global click monitors see clicks on it and must ignore them.
+It opens out of the menu bar icon and closes back into it with a genie effect (`Genie.swift`, 260 ms open and 200 ms closed, reversible midway, skipped with Reduce Motion). macOS has no public API for the Dock's version, so ours bends a picture of the panel. That picture has an empty meter, which fills once the panel lands. Clicking the icon again, clicking elsewhere or pressing Escape closes it. The system owns the icon, so global click monitors see clicks on it and must ignore them.
 
 Top to bottom:
 
@@ -279,7 +279,7 @@ pixelcap/
 │   └── PixelCap/                # PixelCapApp, AppModel, PowerUILimiter, BatteryReader,
 │                                # Stores, Updater, Notifier, UI/
 ├── Resources/                   # Info.plist, Fonts/, Art/, OFL.txt
-├── Tests/                       # PixelCapCoreTests, PixelCapAppTests (stores, restore, updater, AppModel, events, live read-only sensors, icon, screenshots)
+├── Tests/                       # PixelCapCoreTests, PixelCapAppTests (stores, restore, updater, AppModel, events, motion, live read-only sensors, icon, screenshots)
 ├── Scripts/                     # make-app.sh, make-icons.sh, draw-icon.swift, make-dmg.sh, make-update.sh, sign-update.swift, uninstall.sh
 └── .github/workflows/           # ci.yml, release.yml
 ```
@@ -337,7 +337,7 @@ macOS may occasionally charge to 100% to recalibrate, and may drain down to a ne
 
 **Status 2026-12-14:** the code for M1 to M6 is written, builds, and passes its unit tests. CI is green on GitHub. v0.6.1 is released. Still open: the manual checklist (§9.2), and the v1.0.0 release.
 
-**Redesign, agreed 2026-12-14:** (1) interface motion, (2) findings and learning pages, (3) VOLT's reactions, (4) four times of day. ChatGPT designs, Antigravity builds `UI/` on its own branch, Claude does the backend, review, merging and releases. Each phase is tested as a whole before release. Approved designs: `Design/Phase1/motion-spec.md`, and `Design/Phase2/design-spec.md` with `copy.md`. The repo is public, so designs, tests and screenshots must use made-up usage, never the owner's history.
+**Redesign, agreed 2026-12-14:** (1) interface motion, built and not yet released, (2) findings and learning pages, (3) VOLT's reactions, (4) four times of day. ChatGPT designs, Antigravity builds `UI/` on its own branch, Claude does the backend, review, merging and releases. Each phase is tested as a whole before release. Approved designs: `Design/Phase1/motion-spec.md`, and `Design/Phase2/design-spec.md` with `copy.md`. The repo is public, so designs, tests and screenshots must use made-up usage, never the owner's history.
 
 | M | Deliverable | Done when |
 |---|---|---|
