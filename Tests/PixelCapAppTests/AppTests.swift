@@ -361,7 +361,7 @@ import Testing
         // 01 Genie: 0 / 52 / 104 / 156 / 208 / 260 ms (opening with empty meter).
         let openPanel = PanelWindow(rootView: PanelView(state: dayPanelState))
         openPanel.show(below: NSRect(x: 500 + 148, y: 876, width: 24, height: 22), visible: NSRect(x: 0, y: 0, width: 1440, height: 876), animated: true)
-        let emptyPicture = try #require(openPanel.lastCapture)
+        let emptyPicture = try #require(openPanel.genie?.picture)
         let genieAnchor = NSRect(x: openPanel.frame.minX + 148, y: openPanel.frame.maxY + 4, width: 24, height: 22)
         openPanel.hide(animated: false)
         let genieTimes = [0, 52, 104, 156, 208, 260]
