@@ -296,16 +296,20 @@ struct BackendProductTests {
         let port: UInt16
         private let listener: NWListener
 
-        init(status: Int, body: String) async throws {
-            let response = "HTTP/1.1 \(status) OK\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"
+        /// `announced` is the size the reply claims; nil leaves it out.
+        init(status: Int, body: String, announced: ((Int) -> Int?) = { $0 }) async throws {
+            let length = announced(body.utf8.count).map { "Content-Length: \($0)\r\n" } ?? ""
+            let response = "HTTP/1.1 \(status) OK\r\n\(length)Connection: close\r\n\r\n\(body)"
             let data = Data(response.utf8)
+            // Having promised more, stay on the line as a real server would.
+            let unfinished = (announced(body.utf8.count) ?? 0) > body.utf8.count
             let queue = DispatchQueue(label: "com.pixelcap.test.http")
             let listener = try NWListener(using: .tcp, on: .any)
             self.listener = listener
             listener.newConnectionHandler = { conn in
                 conn.start(queue: queue)
                 conn.receive(minimumIncompleteLength: 1, maximumLength: 4096) { _, _, _, _ in
-                    conn.send(content: data, completion: .contentProcessed { _ in conn.cancel() })
+                    conn.send(content: data, completion: .contentProcessed { _ in if !unfinished { conn.cancel() } })
                 }
             }
             final class Once: @unchecked Sendable {
@@ -365,7 +369,7 @@ struct BackendProductTests {
         }
         // 200 with same version -> returns nil.
         do {
-            let body = #"{"tag_name":"v1.0.0","assets":[{"name":"PixelCap-1.0.0.zip","browser_download_url":"https://example.com/PixelCap-1.0.0.zip"},{"name":"PixelCap-1.0.0.zip.sig","browser_download_url":"https://example.com/PixelCap-1.0.0.zip.sig"}]}"#
+            let body = #"{"tag_name":"v1.0.0","assets":[{"name":"PixelCap-1.0.0.zip","browser_download_url":"https://github.com/PixelCap-1.0.0.zip"},{"name":"PixelCap-1.0.0.zip.sig","browser_download_url":"https://github.com/PixelCap-1.0.0.zip.sig"}]}"#
             let srv = try await OneShotHTTPServer(status: 200, body: body)
             defer { srv.stop() }
             let updater = Updater(feed: URL(string: "http://127.0.0.1:\(srv.port)/latest")!, publicKey: pub, current: v100)
@@ -373,7 +377,7 @@ struct BackendProductTests {
         }
         // 200 with newer version -> returns Release.
         do {
-            let body = #"{"tag_name":"v1.2.0","assets":[{"name":"PixelCap-1.2.0.zip","browser_download_url":"https://example.com/PixelCap-1.2.0.zip"},{"name":"PixelCap-1.2.0.zip.sig","browser_download_url":"https://example.com/PixelCap-1.2.0.zip.sig"}]}"#
+            let body = #"{"tag_name":"v1.2.0","assets":[{"name":"PixelCap-1.2.0.zip","browser_download_url":"https://github.com/PixelCap-1.2.0.zip"},{"name":"PixelCap-1.2.0.zip.sig","browser_download_url":"https://github.com/PixelCap-1.2.0.zip.sig"}]}"#
             let srv = try await OneShotHTTPServer(status: 200, body: body)
             defer { srv.stop() }
             let updater = Updater(feed: URL(string: "http://127.0.0.1:\(srv.port)/latest")!, publicKey: pub, current: v100)
@@ -448,6 +452,67 @@ struct BackendProductTests {
         // Verify original installed app is completely intact at 1.0.0.
         let ver = NSDictionary(contentsOf: installed.appending(path: "Contents/Info.plist"))?["CFBundleShortVersionString"] as? String
         #expect(ver == "1.0.0")
+    }
+
+    @Test func updaterRefusesOversizedDownloads() async throws {
+        let updater = Updater(feed: URL(filePath: "/"), publicKey: "", current: try #require(AppVersion("1.0.0")))
+        func fetch(_ size: Int, limit: Int, announced: @escaping (Int) -> Int? = { $0 }) async throws -> Int? {
+            let server = try await OneShotHTTPServer(status: 200, body: String(repeating: "x", count: size), announced: announced)
+            defer { server.stop() }
+            return try await updater.fetch(URL(string: "http://127.0.0.1:\(server.port)/file")!, limit: limit)?.count
+        }
+        #expect(try await fetch(1000, limit: 1000) == 1000)
+        await #expect(throws: Updater.Failure.tooBig) { _ = try await fetch(1001, limit: 1000) }
+        // No size announced.
+        #expect(try await fetch(1000, limit: 1000, announced: { _ in nil }) == 1000)
+        await #expect(throws: Updater.Failure.tooBig) { _ = try await fetch(1001, limit: 1000, announced: { _ in nil }) }
+        // Announced too big, though less than the limit has arrived: refused without waiting
+        // for the rest. (URLSession holds back replies of under about 512 bytes.)
+        await #expect(throws: Updater.Failure.tooBig) { _ = try await fetch(10_000, limit: 100_000, announced: { _ in 2_000_000_000 }) }
+    }
+
+    @Test func oversizedSignatureLeavesTheAppAlone() async throws {
+        let files = FileManager.default
+        let folder = files.temporaryDirectory.appending(path: "PixelCapBig-\(UUID().uuidString)")
+        defer { try? files.removeItem(at: folder) }
+        let app = folder.appending(path: "PixelCap.app")
+        try files.createDirectory(at: app, withIntermediateDirectories: true)
+        try Data("old".utf8).write(to: app.appending(path: "marker"))
+        let signature = folder.appending(path: "big.sig")
+        try Data(count: Updater.Limit.signature + 1).write(to: signature)
+        let updater = Updater(feed: folder, publicKey: "", current: try #require(AppVersion("1.0.0")))
+        let release = Release(version: try #require(AppVersion("1.1.0")), archive: signature, signature: signature)
+        await #expect(throws: Updater.Failure.tooBig) { try await updater.install(release, over: app) }
+        #expect(try String(contentsOf: app.appending(path: "marker"), encoding: .utf8) == "old")
+    }
+
+    @Test func swappingAppsNeverLosesOne() throws {
+        let files = FileManager.default
+        let folder = files.temporaryDirectory.appending(path: "PixelCapSwap-\(UUID().uuidString)")
+        defer { try? files.removeItem(at: folder) }
+        let app = folder.appending(path: "PixelCap.app"), new = folder.appending(path: "new.app"), old = folder.appending(path: "old.app")
+        func make(_ url: URL, _ text: String) throws {
+            try files.createDirectory(at: url, withIntermediateDirectories: true)
+            try Data(text.utf8).write(to: url.appending(path: "marker"))
+        }
+        func installed() -> String? { try? String(contentsOf: app.appending(path: "marker"), encoding: .utf8) }
+        try make(app, "1")
+        try make(new, "2")
+
+        // In one step: the old app ends up where the new one was, never parked.
+        try Updater.swap(app, with: new, parking: old)
+        #expect(installed() == "2")
+        #expect(files.fileExists(atPath: new.path) && !files.fileExists(atPath: old.path))
+
+        // On a disk that can't, two renames.
+        try Updater.swap(app, with: new, parking: old, inOneStep: { _, _ in false })
+        #expect(installed() == "1")
+        #expect(!files.fileExists(atPath: new.path) && files.fileExists(atPath: old.path))
+
+        // Nothing to install: the app is put back.
+        try files.removeItem(at: old)
+        #expect(throws: (any Error).self) { try Updater.swap(app, with: new, parking: old) }
+        #expect(installed() == "1")
     }
 
     // MARK: - 4. Live Hardware & C/ObjC Bridge Read-Only Verification

@@ -4,7 +4,10 @@ import PixelCapCore
 /// Finds new versions on GitHub and swaps them in. The only code that uses the
 /// network; it sends nothing about the owner or the battery.
 struct Updater: Sendable {
-    enum Failure: Error { case badReply, badSignature, badApp, toolFailed(String) }
+    enum Failure: Error, Equatable { case badReply, tooBig, badSignature, badApp, toolFailed(String) }
+
+    /// The most bytes each download may have. v0.10.0's archive is 3.4 MB.
+    enum Limit { static let feed = 1_000_000, signature = 4_000, archive = 50_000_000 }
 
     let feed: URL
     let publicKey: String
@@ -12,7 +15,7 @@ struct Updater: Sendable {
 
     /// Nil when the app wasn't packaged with update details, as in tests.
     static func standard(_ bundle: Bundle = .main) -> Updater? {
-        guard let feed = (bundle.object(forInfoDictionaryKey: "PixelCapUpdateFeed") as? String).flatMap(URL.init(string:)),
+        guard let feed = (bundle.object(forInfoDictionaryKey: "PixelCapUpdateFeed") as? String).flatMap(URL.init(string:)), feed.scheme == "https",
               let key = bundle.object(forInfoDictionaryKey: "PixelCapUpdateKey") as? String,
               let current = (bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String).flatMap(AppVersion.init)
         else { return nil }
@@ -22,7 +25,7 @@ struct Updater: Sendable {
     /// The newest release, if it's newer than this one.
     func check() async throws -> Release? {
         // 404 means nothing has been released yet.
-        guard let data = try await fetch(feed, missingIsNil: true) else { return nil }
+        guard let data = try await fetch(feed, limit: Limit.feed, missingIsNil: true) else { return nil }
         guard let release = Release(github: data) else { throw Failure.badReply }
         return release.version > current ? release : nil
     }
@@ -30,10 +33,11 @@ struct Updater: Sendable {
     /// Replaces `app` with `release`. Until everything has been checked, and if
     /// anything fails, `app` is left as it was.
     func install(_ release: Release, over app: URL) async throws {
-        guard let signature = try await fetch(release.signature), let archive = try await fetch(release.archive) else { throw Failure.badReply }
+        guard let signature = try await fetch(release.signature, limit: Limit.signature),
+              let archive = try await fetch(release.archive, limit: Limit.archive) else { throw Failure.badReply }
         guard UpdateSignature.isValid(signature, for: archive, publicKey: publicKey) else { throw Failure.badSignature }
 
-        // On the same disk as the app, so the swap is two quick renames.
+        // On the same disk as the app, so the swap is a quick rename.
         let files = FileManager.default
         let work = try files.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: app, create: true)
         defer { try? files.removeItem(at: work) }
@@ -51,6 +55,14 @@ struct Updater: Sendable {
         else { throw Failure.badApp }
         try run("/usr/bin/codesign", "--verify", "--strict", new.path)
 
+        try Self.swap(app, with: new, parking: old)
+    }
+
+    /// Puts `new` in `app`'s place in one step, so there's always an app there.
+    /// Disks that can't do that get two renames, undone if the second fails.
+    static func swap(_ app: URL, with new: URL, parking old: URL, inOneStep exchange: (URL, URL) -> Bool = { renamex_np($0.path, $1.path, UInt32(RENAME_SWAP)) == 0 }) throws {
+        if exchange(new, app) { return }
+        let files = FileManager.default
         try files.moveItem(at: app, to: old)
         do {
             try files.moveItem(at: new, to: app)
@@ -64,19 +76,26 @@ struct Updater: Sendable {
     static func reopenAfterQuit(_ app: URL) throws {
         let shell = Process()
         shell.executableURL = URL(filePath: "/bin/sh")
-        shell.arguments = ["-c", "while kill -0 \"$1\" 2>/dev/null; do sleep 0.2; done; open \"$2\"", "sh", "\(getpid())", app.path]
+        shell.arguments = ["-c", "while kill -0 \"$1\" 2>/dev/null; do /bin/sleep 0.2; done; /usr/bin/open \"$2\"", "sh", "\(getpid())", app.path]
         try shell.run()
     }
 
-    private func fetch(_ url: URL, missingIsNil: Bool = false) async throws -> Data? {
+    func fetch(_ url: URL, limit: Int, missingIsNil: Bool = false) async throws -> Data? {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForResource = 300
         let session = URLSession(configuration: configuration)
         defer { session.finishTasksAndInvalidate() }
-        let (data, response) = try await session.data(from: url)
+        let (bytes, response) = try await session.bytes(from: url)
         if let status = (response as? HTTPURLResponse)?.statusCode, status != 200 {
             if status == 404, missingIsNil { return nil }
             throw Failure.badReply
+        }
+        // The announced size can be missing or wrong, so count as well.
+        guard response.expectedContentLength <= Int64(limit) else { throw Failure.tooBig }
+        var data = Data()
+        for try await byte in bytes {
+            guard data.count < limit else { throw Failure.tooBig }
+            data.append(byte)
         }
         return data
     }
