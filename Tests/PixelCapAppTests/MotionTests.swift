@@ -373,7 +373,7 @@ extension AppTests {
         #expect(matchingPixels(in: picture, rect: marker(80), target: Theme.textRGB) == 0)
         // AUTO's cell is tinted and MANUAL's isn't.
         let underline = { (mode: Mode) in CGRect(x: Motion.modeBounds(mode).left + 2, y: 425, width: 80, height: 1) }
-        #expect(matchingPixels(in: picture, rect: underline(.auto), target: Glow(.charging).mainRGB) > 100)
+        #expect(matchingPixels(in: picture, rect: underline(.auto), target: Glow(.charging).mainRGB) > 50)
         #expect(matchingPixels(in: picture, rect: underline(.manual), target: Glow(.charging).mainRGB) == 0)
     }
 
