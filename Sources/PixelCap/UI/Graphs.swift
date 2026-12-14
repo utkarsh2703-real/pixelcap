@@ -51,6 +51,7 @@ struct BarChart: View {
     var highlightOpacityOverride: CGFloat? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.panelSession) private var session
     @State var hovered: Int?
     @State private var highlightedSlot: Int?
     @State private var highlightOpacity: CGFloat
@@ -113,7 +114,8 @@ struct BarChart: View {
             highlightOpacity = hovered == nil ? 0 : 1
             if hovered == nil { highlightedSlot = nil }
         }
-        .onReceive(NotificationCenter.default.publisher(for: PanelWindow.didHide)) { _ in
+        .onReceive(NotificationCenter.default.publisher(for: PanelWindow.didHide)) { note in
+            guard session?.window == nil || note.object as AnyObject? === session?.window else { return }
             hovered = nil
             highlightedSlot = nil
             highlightOpacity = 0

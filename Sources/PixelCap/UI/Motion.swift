@@ -235,6 +235,7 @@ final class PanelSession: ObservableObject {
     }
 
     @Published private(set) var meterPhase: MeterPhase = .settled
+    weak var window: PanelWindow?
     var pageSlide: (track: Motion.Track, enteringNerds: Bool)?
 
     func prepareForOpeningCapture() {

@@ -21,6 +21,7 @@ final class PanelWindow: NSPanel {
     init(rootView: some View) {
         host = NSHostingView(rootView: AnyView(HostedPanel(session: session, content: rootView)))
         super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        session.window = self
         contentView = host
         backgroundColor = NSColor(Theme.bg)
         hasShadow = true
