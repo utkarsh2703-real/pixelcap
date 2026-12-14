@@ -37,6 +37,32 @@ public enum TimeOfDay: Int, CaseIterable, Sendable {
     }
 }
 
+/// The rooftop's time of day, and whether it arrived as the owner would expect
+/// (a fade) or has to be caught up with (no fade).
+public struct SceneTime: Equatable, Sendable {
+    public private(set) var time: TimeOfDay
+    public private(set) var fades = false
+
+    /// A change noticed later than this was slept through, not watched.
+    static let onTime = 2.0
+
+    public init(at date: Date, calendar: Calendar) {
+        time = TimeOfDay(at: date, calendar: calendar)
+    }
+
+    /// `due` is when the next change was expected. `catchingUp` is for waking
+    /// and for clock and time zone changes: it also ends a fade in progress.
+    public mutating func update(at now: Date, calendar: Calendar, due: Date?, catchingUp: Bool) {
+        let current = TimeOfDay(at: now, calendar: calendar)
+        if catchingUp {
+            fades = false
+        } else if current != time {
+            fades = due.map { (0..<Self.onTime).contains(now.timeIntervalSince($0)) } ?? false
+        }
+        time = current
+    }
+}
+
 /// VOLT's pose. It sets the mood and the panel's glow colour; `StatusLabel`
 /// remains the precise description of what the battery is doing.
 public enum Pose: String, CaseIterable, Sendable {

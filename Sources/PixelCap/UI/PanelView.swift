@@ -27,6 +27,7 @@ struct PanelState {
     var reminders = false
     var problem: Problem?
     var daypart = Daypart.night
+    var sceneTime: SceneTime? = nil
     var insight: Insight?
     var charts: UsageCharts?
     var update: Update?

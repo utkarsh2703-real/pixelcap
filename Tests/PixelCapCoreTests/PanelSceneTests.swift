@@ -61,3 +61,54 @@ func timeOfDay(hour: Int, expected: TimeOfDay) {
     tokyo.timeZone = TimeZone(identifier: "Asia/Tokyo")!
     #expect(TimeOfDay(at: at(2026, 12, 14, 12), calendar: tokyo) == .night)
 }
+
+/// Runs a scene from one moment to the next, as the app would.
+private func scene(from start: Date, to now: Date, catchingUp: Bool = false, calendar: Calendar = newYork) -> SceneTime {
+    var scene = SceneTime(at: start, calendar: newYork)
+    scene.update(at: now, calendar: calendar, due: TimeOfDay.nextChange(after: start, calendar: newYork), catchingUp: catchingUp)
+    return scene
+}
+
+@Test(arguments: [(7, TimeOfDay.morning), (12, .afternoon), (17, .evening), (21, .night)])
+func sceneFadesWhenAChangeIsOnTime(hour: Int, expected: TimeOfDay) {
+    let due = at(2026, 12, 14, hour)
+    let before = due.addingTimeInterval(-30)
+    #expect(!SceneTime(at: due, calendar: newYork).fades)
+    #expect(scene(from: before, to: due).time == expected)
+    #expect(scene(from: before, to: due).fades)
+    #expect(scene(from: before, to: due.addingTimeInterval(1.9)).fades)
+    #expect(!scene(from: before, to: due.addingTimeInterval(2)).fades)
+    #expect(scene(from: before, to: due.addingTimeInterval(-1)) == SceneTime(at: before, calendar: newYork))
+}
+
+@Test func sceneCatchesUpWithoutAFade() {
+    let morning = at(2026, 12, 14, 11, 59), noon = at(2026, 12, 14, 12)
+    // Slept through the afternoon and the evening.
+    let night = scene(from: morning, to: at(2026, 12, 14, 23))
+    #expect(night.time == .night && !night.fades)
+    // Waking or setting the clock exactly on the hour.
+    let woken = scene(from: morning, to: noon, catchingUp: true)
+    #expect(woken.time == .afternoon && !woken.fades)
+    // Setting the clock back.
+    let back = scene(from: noon, to: morning)
+    #expect(back.time == .morning && !back.fades)
+    // Landing somewhere else.
+    var tokyo = newYork
+    tokyo.timeZone = TimeZone(identifier: "Asia/Tokyo")!
+    let abroad = scene(from: noon, to: noon.addingTimeInterval(60), catchingUp: true, calendar: tokyo)
+    #expect(abroad.time == .night && !abroad.fades)
+    // Nothing known about when the change was due.
+    var unknown = SceneTime(at: morning, calendar: newYork)
+    unknown.update(at: noon, calendar: newYork, due: nil, catchingUp: false)
+    #expect(unknown.time == .afternoon && !unknown.fades)
+}
+
+@Test func catchingUpEndsAFadeButOrdinaryChecksDoNot() {
+    let noon = at(2026, 12, 14, 12)
+    var scene = scene(from: noon.addingTimeInterval(-30), to: noon)
+    let due = TimeOfDay.nextChange(after: noon, calendar: newYork)
+    scene.update(at: noon.addingTimeInterval(0.3), calendar: newYork, due: due, catchingUp: false)
+    #expect(scene.fades)
+    scene.update(at: noon.addingTimeInterval(0.4), calendar: newYork, due: due, catchingUp: true)
+    #expect(scene.time == .afternoon && !scene.fades)
+}

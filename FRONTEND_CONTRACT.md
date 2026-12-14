@@ -26,7 +26,7 @@ All are `@Published private(set)` and on the main actor.
 | `learning` | `LearningProgress` | the plan is refreshed* |
 | `findings` | `UsageFindings` | the plan is refreshed* |
 | `insight` | `Insight` | the plan is refreshed* |
-| `timeOfDay` | `TimeOfDay` | 07:00, 12:00, 17:00, 21:00, on wake, and when the clock or time zone changes |
+| `sceneTime` | `SceneTime` | 07:00, 12:00, 17:00, 21:00, on wake, and when the clock or time zone changes |
 | `lowPowerMode` | `Bool` | Low Power Mode is switched |
 
 \* At launch, on wake, on plug or unplug, when a top up ends, when the clock or time zone changes, and hourly.
@@ -88,7 +88,7 @@ There is no confidence score. Don't show one.
 
 ## Time of day
 
-`TimeOfDay`: `.morning` from 07:00, `.afternoon` from 12:00, `.evening` from 17:00, `.night` from 21:00, local time. `Daypart` (day or night) still drives today's two backdrops until Phase 3 replaces them.
+`TimeOfDay`: `.morning` from 07:00, `.afternoon` from 12:00, `.evening` from 17:00, `.night` from 21:00, local time. `PanelState.sceneTime` carries it as `time`, with `fades`: true when the hour was just reached while the Mac was awake, false after waking, a clock or time zone change, or a late check. If `fades` turns false during a fade, finish at once. `fades` stays true afterwards, so only a change seen while the panel is open should animate.
 
 ## Motion
 
