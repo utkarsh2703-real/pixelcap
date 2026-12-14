@@ -11,10 +11,10 @@ test:
 		-instr-profile "$$(swift build --show-bin-path)/codecov/default.profdata" Sources/PixelCapCore
 
 app:
-	Scripts/make-app.sh $(VERSION)
+	Scripts/make-app.sh "$(VERSION)"
 
 dmg: app
-	Scripts/make-dmg.sh $(VERSION)
+	Scripts/make-dmg.sh "$(VERSION)"
 
 update: app
-	Scripts/make-update.sh $(VERSION)
+	Scripts/make-update.sh "$(VERSION)"

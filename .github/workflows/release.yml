@@ -11,7 +11,9 @@ jobs:
   release:
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - name: Check the tag is a version
+        run: '[[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]'
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - run: make test
       - run: make dmg VERSION="${GITHUB_REF_NAME#v}"
       - run: Scripts/make-update.sh "${GITHUB_REF_NAME#v}"
