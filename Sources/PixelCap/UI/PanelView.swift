@@ -120,10 +120,12 @@ struct PanelView: View {
             pageProgress = nerdsOpen ? 1 : 0
         }
         .onDisappear { cancelGlowTransition(resolveTo: state.pose) }
-        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { note in
+            guard session?.window == nil || note.object as AnyObject? === session?.window else { return }
             closeMenuImmediately()
         }
-        .onReceive(NotificationCenter.default.publisher(for: PanelWindow.didHide)) { _ in
+        .onReceive(NotificationCenter.default.publisher(for: PanelWindow.didHide)) { note in
+            guard session?.window == nil || note.object as AnyObject? === session?.window else { return }
             closeMenuImmediately()
             nerdsOpen = false
             pageProgress = 0

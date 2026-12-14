@@ -238,7 +238,25 @@ import Testing
         #expect(track.value(at: start.addingTimeInterval(10)) == 1)
     }
 
-    // MARK: - Opening picture, settled meter, Reduce Motion, and idle check
+    @Test func noIdleTimersOrRepeatingAnimationsInUI() throws {
+        let uiFolder = Self.repoRoot.appending(path: "Sources/PixelCap/UI")
+        let files = try FileManager.default.contentsOfDirectory(at: uiFolder, includingPropertiesForKeys: nil)
+            .filter { $0.pathExtension == "swift" }
+        #expect(!files.isEmpty)
+        for file in files {
+            let source = try String(contentsOf: file, encoding: .utf8)
+            #expect(!source.contains("repeatForever"), "\(file.lastPathComponent) must not use repeatForever")
+            #expect(!source.contains("TimelineView"), "\(file.lastPathComponent) must not use TimelineView")
+            #expect(!source.contains("Timer("), "\(file.lastPathComponent) must not create Timer")
+            #expect(!source.contains("Timer.scheduledTimer"), "\(file.lastPathComponent) must not schedule Timer")
+        }
+    }
+}
+
+/// Live-window motion tests run serialized with AppTests's live-window tests so
+/// AppKit windows in the same test process don't steal key-window focus from each other.
+extension AppTests {
+    private static var motionDisplayAwake: Bool { !NSScreen.screens.isEmpty && Notifier.ownerCanSee }
 
     /// Counts pixels close to `target` in `rect` (panel top-left pt coordinates).
     private func matchingPixels(in image: CGImage, rect: CGRect, target: Motion.RGB, tolerance: Int = 18) -> Int {
@@ -271,7 +289,7 @@ import Testing
         return count
     }
 
-    private func sampleState(percent: Int = 80, status: StatusLabel = .holding, mode: Mode = .auto, limit: Int? = 80) -> PanelState {
+    private func sampleMotionState(percent: Int = 80, status: StatusLabel = .holding, mode: Mode = .auto, limit: Int? = 80) -> PanelState {
         let insight = LimitPlanner.explain(history: UsageHistory(), now: .now, calendar: .current)
         let charts = UsageCharts(history: UsageHistory(), now: .now, calendar: .current)
         return PanelState(
@@ -283,8 +301,8 @@ import Testing
         )
     }
 
-    @Test(.enabled(if: displayIsAwake)) @MainActor func openingPictureHasEmptyMeterAndSettlesToRealCharge() async throws {
-        let panel = PanelWindow(rootView: PanelView(state: sampleState(percent: 80, status: .holding, mode: .auto, limit: 80)))
+    @Test(.enabled(if: motionDisplayAwake)) @MainActor func openingPictureHasEmptyMeterAndSettlesToRealCharge() async throws {
+        let panel = PanelWindow(rootView: PanelView(state: sampleMotionState(percent: 80, status: .holding, mode: .auto, limit: 80)))
         let visible = try #require(NSScreen.screens.first).visibleFrame
         let icon = NSRect(x: visible.midX, y: visible.maxY, width: 22, height: 22)
         defer { panel.hide(animated: false) }
@@ -324,8 +342,8 @@ import Testing
         #expect(matchingPixels(in: reopenedCapture, rect: fillRect, target: cyan) > 500)
     }
 
-    @Test(.enabled(if: displayIsAwake)) @MainActor func cancelledOpeningNeverStartsFillAndStopsGenie() async throws {
-        let panel = PanelWindow(rootView: PanelView(state: sampleState()))
+    @Test(.enabled(if: motionDisplayAwake)) @MainActor func cancelledOpeningNeverStartsFillAndStopsGenie() async throws {
+        let panel = PanelWindow(rootView: PanelView(state: sampleMotionState()))
         let visible = try #require(NSScreen.screens.first).visibleFrame
         let icon = NSRect(x: visible.midX, y: visible.maxY, width: 22, height: 22)
 
@@ -341,8 +359,8 @@ import Testing
         #expect(panel.session.meterPhase == .settled)
     }
 
-    @Test(.enabled(if: displayIsAwake)) @MainActor func reduceMotionShowsFullMeterImmediatelyWithoutGenie() async throws {
-        let panel = PanelWindow(rootView: PanelView(state: sampleState(percent: 80, status: .holding, mode: .auto, limit: 80)))
+    @Test(.enabled(if: motionDisplayAwake)) @MainActor func reduceMotionShowsFullMeterImmediatelyWithoutGenie() async throws {
+        let panel = PanelWindow(rootView: PanelView(state: sampleMotionState(percent: 80, status: .holding, mode: .auto, limit: 80)))
         let visible = try #require(NSScreen.screens.first).visibleFrame
         let icon = NSRect(x: visible.midX, y: visible.maxY, width: 22, height: 22)
         defer { panel.hide(animated: false) }
@@ -356,9 +374,7 @@ import Testing
         #expect(matchingPixels(in: firstFrame, rect: fillRect, target: cyan) > 500)
     }
 
-    // MARK: - Live interactions during transitions
-
-    @Test(.enabled(if: displayIsAwake)) @MainActor func clicksWorkDuringTransitionsFireOnceAndResetOnClose() async throws {
+    @Test(.enabled(if: motionDisplayAwake)) @MainActor func clicksWorkDuringTransitionsFireOnceAndResetOnClose() async throws {
         final class Box: ObservableObject {
             @Published var state: PanelState
             init(_ state: PanelState) { self.state = state }
@@ -369,7 +385,7 @@ import Testing
             var body: some View { PanelView(state: box.state, actions: actions) }
         }
 
-        let box = Box(sampleState(percent: 80, status: .holding, mode: .auto, limit: 80))
+        let box = Box(sampleMotionState(percent: 80, status: .holding, mode: .auto, limit: 80))
         var log: [String] = []
         let actions = PanelActions(
             select: { mode in
@@ -437,19 +453,5 @@ import Testing
         try await Task.sleep(for: .milliseconds(150))
         try await click(160, 409)  // MANUAL on Main page
         #expect(log == ["manual"])
-    }
-
-    @Test func noIdleTimersOrRepeatingAnimationsInUI() throws {
-        let uiFolder = Self.repoRoot.appending(path: "Sources/PixelCap/UI")
-        let files = try FileManager.default.contentsOfDirectory(at: uiFolder, includingPropertiesForKeys: nil)
-            .filter { $0.pathExtension == "swift" }
-        #expect(!files.isEmpty)
-        for file in files {
-            let source = try String(contentsOf: file, encoding: .utf8)
-            #expect(!source.contains("repeatForever"), "\(file.lastPathComponent) must not use repeatForever")
-            #expect(!source.contains("TimelineView"), "\(file.lastPathComponent) must not use TimelineView")
-            #expect(!source.contains("Timer("), "\(file.lastPathComponent) must not create Timer")
-            #expect(!source.contains("Timer.scheduledTimer"), "\(file.lastPathComponent) must not schedule Timer")
-        }
     }
 }

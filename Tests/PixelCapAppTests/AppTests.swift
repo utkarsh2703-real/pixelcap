@@ -5,7 +5,7 @@ import SwiftUI
 import Testing
 @testable import PixelCap
 
-@Suite struct AppTests {
+@Suite(.serialized) struct AppTests {
     private func temporaryStores() -> Stores {
         Stores(folder: FileManager.default.temporaryDirectory.appending(path: "PixelCapTests-\(UUID().uuidString)"))
     }
