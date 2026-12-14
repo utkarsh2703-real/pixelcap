@@ -25,7 +25,7 @@ import Testing
         deinit { try? FileManager.default.removeItem(at: stores.folder) }
 
         @MainActor func model(version: String? = nil) -> AppModel {
-            AppModel(stores: stores, limiter: limiter, readBattery: { [unowned self] in battery }, version: version.flatMap(AppVersion.init))
+            AppModel(stores: stores, limiter: limiter, readBattery: { self.battery }, version: version.flatMap(AppVersion.init))
         }
     }
 
