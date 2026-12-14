@@ -1,6 +1,6 @@
 import AppKit
 import CryptoKit
-import PixelCapCore
+@testable import PixelCapCore
 import SwiftUI
 import Testing
 @testable import PixelCap
@@ -311,8 +311,8 @@ import Testing
         (ready.stretches, ready.biggestDrop, ready.weekdays, ready.weekendDays) = (126, 88, 20, 3)
         (ready.dayName, ready.usual, ready.routine) = ("WEDNESDAY", 35, 75)
         let nerds = HStack(spacing: 24) {
-            NerdsView(insight: insight) {}.frame(width: 320, height: 516).background(Theme.bg)
-            NerdsView(insight: ready) {}.frame(width: 320, height: 516).background(Theme.bg)
+            NerdsView(insight: insight, page: .numbers) {}.frame(width: 320, height: 516).background(Theme.bg)
+            NerdsView(insight: ready, page: .numbers) {}.frame(width: 320, height: 516).background(Theme.bg)
             NerdsView(insight: ready, charts: UsageCharts(history: UsageHistory(), now: .now, calendar: .current), page: .graphs) {}
                 .frame(width: 320, height: 516).background(Theme.bg)
             NerdsView(insight: ready, charts: sampleCharts, page: .graphs) {}
@@ -486,6 +486,178 @@ import Testing
                     .background(Theme.bg)
             }
         }.padding(16).background(Color(hex: 0x070B1B)), to: folder.appending(path: "mid-10-graphs.png"), scale: 2)
+
+        // Phase 2 screens & mid-animation frames (all made-up fixtures).
+        var snapCal = Calendar(identifier: .gregorian)
+        snapCal.timeZone = TimeZone(secondsFromGMT: 0)!
+        snapCal.firstWeekday = 1
+        let snapNow = snapCal.date(from: DateComponents(year: 2026, month: 12, day: 16, hour: 10, minute: 0))! // Wednesday
+        let thisWeekStart = snapCal.dateInterval(of: .weekOfYear, for: snapNow)!.start
+        let lastWeekStart = snapCal.dateInterval(of: .weekOfYear, for: snapCal.date(byAdding: .weekOfYear, value: -1, to: snapNow)!)!.start
+        let today2pm = snapCal.date(bySettingHour: 14, minute: 0, second: 0, of: snapNow)!
+
+        func makeInsight(limit: Int, reason: Plan.Reason, weekdays: Int, weekends: Int) -> Insight {
+            var copy = insight
+            copy.plan = Plan(limit: limit, reason: reason)
+            copy.weekdays = weekdays
+            copy.weekendDays = weekends
+            return copy
+        }
+
+        // 01-day-two
+        let dayTwoInsight = makeInsight(limit: 80, reason: .learning(recorded: 1, needed: 4), weekdays: 0, weekends: 1)
+        let dayTwoFindings = UsageFindings(history: UsageHistory(), now: snapNow, calendar: snapCal)
+        let dayTwoLearning = LearningProgress(dayTwoInsight, heavyPeriods: [])
+        try write(
+            NerdsView(insight: dayTwoInsight, findings: dayTwoFindings, learning: dayTwoLearning, charts: sampleCharts,
+                      now: snapNow, calendar: snapCal, page: .findings, findingsSubpage: .routine) {}
+                .frame(width: 320, height: 516).background(Theme.bg),
+            to: folder.appending(path: "p2-screen-01-day-two.png"), scale: 2
+        )
+
+        // 02-halfway & 02-halfway-habits
+        let halfwayInsight = makeInsight(limit: 80, reason: .learning(recorded: 6, needed: 10), weekdays: 6, weekends: 4)
+        var halfwayFindings = UsageFindings(history: UsageHistory(), now: snapNow, calendar: snapCal)
+        halfwayFindings.busiest = [.init(weekday: 7, averageDrop: 48), .init(weekday: 1, averageDrop: 40)]
+        halfwayFindings.weekdays = nil
+        halfwayFindings.weekendDays = .init(typicalUse: 42, unplugMinute: 10 * 60 + 30)
+        halfwayFindings.change = nil
+        halfwayFindings.weeks = [
+            .init(start: thisWeekStart, daysRecorded: 3, stretches: 3, used: 83, biggestDrop: 36, unplugged: TimeInterval((8 * 60 + 20) * 60)),
+            .init(start: lastWeekStart, daysRecorded: 7, stretches: 6, used: 145, biggestDrop: 44, unplugged: TimeInterval((15 * 60 + 4) * 60)),
+        ]
+        let halfwayLearning = LearningProgress(halfwayInsight, heavyPeriods: [])
+        try write(
+            NerdsView(insight: halfwayInsight, findings: halfwayFindings, learning: halfwayLearning, charts: sampleCharts,
+                      now: snapNow, calendar: snapCal, page: .findings, findingsSubpage: .routine) {}
+                .frame(width: 320, height: 516).background(Theme.bg),
+            to: folder.appending(path: "p2-screen-02-halfway.png"), scale: 2
+        )
+        try write(
+            NerdsView(insight: halfwayInsight, findings: halfwayFindings, learning: halfwayLearning, charts: sampleCharts,
+                      now: snapNow, calendar: snapCal, page: .findings, findingsSubpage: .habits) {}
+                .frame(width: 320, height: 516).background(Theme.bg),
+            to: folder.appending(path: "p2-screen-02-halfway-habits.png"), scale: 2
+        )
+
+        // 03-heavy & 03-heavy-habits
+        let heavyInsight = makeInsight(limit: 95, reason: .busy(fromHour: 14), weekdays: 10, weekends: 4)
+        var heavyFindings = UsageFindings(history: UsageHistory(), now: snapNow, calendar: snapCal)
+        heavyFindings.heavyPeriods = [.init(start: today2pm, need: 75, limit: 95)]
+        heavyFindings.busiest = [.init(weekday: 4, averageDrop: 75), .init(weekday: 5, averageDrop: 62), .init(weekday: 7, averageDrop: 55)]
+        heavyFindings.weekdays = .init(typicalUse: 125, unplugMinute: 12 * 60 + 30)
+        heavyFindings.weekendDays = .init(typicalUse: 42, unplugMinute: 9 * 60 + 30)
+        heavyFindings.change = .init(before: 82, now: 105)
+        heavyFindings.weeks = [
+            .init(start: thisWeekStart, daysRecorded: 4, stretches: 12, used: 342, biggestDrop: 75, unplugged: TimeInterval((24 * 60 + 30) * 60)),
+            .init(start: lastWeekStart, daysRecorded: 7, stretches: 18, used: 518, biggestDrop: 80, unplugged: TimeInterval((38 * 60 + 15) * 60)),
+        ]
+        let heavyLearning = LearningProgress(heavyInsight, heavyPeriods: heavyFindings.heavyPeriods)
+        try write(
+            NerdsView(insight: heavyInsight, findings: heavyFindings, learning: heavyLearning, charts: sampleCharts,
+                      now: snapNow, calendar: snapCal, page: .findings, findingsSubpage: .routine) {}
+                .frame(width: 320, height: 516).background(Theme.bg),
+            to: folder.appending(path: "p2-screen-03-heavy.png"), scale: 2
+        )
+        try write(
+            NerdsView(insight: heavyInsight, findings: heavyFindings, learning: heavyLearning, charts: sampleCharts,
+                      now: snapNow, calendar: snapCal, page: .findings, findingsSubpage: .habits) {}
+                .frame(width: 320, height: 516).background(Theme.bg),
+            to: folder.appending(path: "p2-screen-03-heavy-habits.png"), scale: 2
+        )
+
+        // 04-light & 04-light-habits
+        let lightInsight = makeInsight(limit: 80, reason: .enough, weekdays: 10, weekends: 4)
+        var lightFindings = UsageFindings(history: UsageHistory(), now: snapNow, calendar: snapCal)
+        lightFindings.busiest = [.init(weekday: 3, averageDrop: 25), .init(weekday: 6, averageDrop: 21)]
+        lightFindings.weekdays = .init(typicalUse: 23, unplugMinute: 9 * 60 + 15)
+        lightFindings.weekendDays = .init(typicalUse: 0, unplugMinute: nil)
+        lightFindings.change = .init(before: 21, now: 17)
+        lightFindings.weeks = [
+            .init(start: thisWeekStart, daysRecorded: 3, stretches: 3, used: 32, biggestDrop: 18, unplugged: TimeInterval((4 * 60 + 18) * 60)),
+            .init(start: lastWeekStart, daysRecorded: 7, stretches: 7, used: 98, biggestDrop: 25, unplugged: TimeInterval((12 * 60 + 6) * 60)),
+        ]
+        let lightLearning = LearningProgress(lightInsight, heavyPeriods: [])
+        try write(
+            NerdsView(insight: lightInsight, findings: lightFindings, learning: lightLearning, charts: sampleCharts,
+                      now: snapNow, calendar: snapCal, page: .findings, findingsSubpage: .routine) {}
+                .frame(width: 320, height: 516).background(Theme.bg),
+            to: folder.appending(path: "p2-screen-04-light.png"), scale: 2
+        )
+        try write(
+            NerdsView(insight: lightInsight, findings: lightFindings, learning: lightLearning, charts: sampleCharts,
+                      now: snapNow, calendar: snapCal, page: .findings, findingsSubpage: .habits) {}
+                .frame(width: 320, height: 516).background(Theme.bg),
+            to: folder.appending(path: "p2-screen-04-light-habits.png"), scale: 2
+        )
+
+        // 05-banner
+        try write(
+            PanelView(state: state(80, .holding, .auto, 80, enough, daypart: .day),
+                      bannerOverride: (.weekdaysReady, 1)),
+            to: folder.appending(path: "p2-screen-05-banner.png"), scale: 2
+        )
+
+        // Phase 2 storyboard 01: Three tabs (Findings -> Graphs): 0 / 40 / 80 / 120 / 160 ms.
+        let tabTimes = [0, 40, 80, 120, 160]
+        let labEdges = Motion.tabEdges(count: 3, width: 284)
+        try write(HStack(spacing: 16) {
+            ForEach(tabTimes, id: \.self) { ms in
+                let eased = Motion.ease(Double(ms) / Double(Motion.labTabMs))
+                let bounds = Motion.tabIndicatorBounds(fractionalIndex: CGFloat(2 * eased), edges: labEdges)
+                PixelTabs(items: NerdsView.Page.allCases, selected: .graphs, title: { $0.rawValue.uppercased() },
+                          glow: Glow(.holding), height: 32, bold: true, indicatorOverride: bounds) { _ in }
+                    .frame(width: 284)
+                    .padding(16)
+                    .background(Theme.bg)
+            }
+        }.padding(16).background(Color(hex: 0x070B1B)), to: folder.appending(path: "p2-mid-01-tabs.png"), scale: 2)
+
+        // Phase 2 storyboard 02: Findings pages (Heavy, Routine -> Habits): 0 / 45 / 90 / 135 / 180 ms.
+        let pageTimes = [0, 45, 90, 135, 180]
+        try write(HStack(spacing: 16) {
+            ForEach(pageTimes, id: \.self) { ms in
+                let eased = Motion.ease(Double(ms) / Double(Motion.findingsPageMs))
+                NerdsView(insight: heavyInsight, findings: heavyFindings, learning: heavyLearning, charts: sampleCharts,
+                          now: snapNow, calendar: snapCal, page: .findings, findingsSubpage: .habits,
+                          findingsPageOverride: CGFloat(eased)) {}
+                    .frame(width: 320, height: 516).background(Theme.bg)
+            }
+        }.padding(16).background(Color(hex: 0x070B1B)), to: folder.appending(path: "p2-mid-02-pages.png"), scale: 2)
+
+        // Phase 2 storyboard 03: First progress reveal (Halfway, 6/10 & 4/4 READY): 0 / 60 / 120 / 180 / 240 ms.
+        let progressTimes = [0, 60, 120, 180, 240]
+        let halfwayRoutine = FindingsCopy.routine(insight: halfwayInsight, findings: halfwayFindings, learning: halfwayLearning, now: snapNow, calendar: snapCal)
+        try write(HStack(spacing: 16) {
+            ForEach(progressTimes, id: \.self) { ms in
+                let reveal = CGFloat(ms) / CGFloat(Motion.progressFillMs)
+                VStack(alignment: .leading, spacing: 0) {
+                    FindingsRoutineBody(model: halfwayRoutine, reveal: reveal, glow: Glow(.holding))
+                }
+                .padding(.horizontal, 18)
+                .frame(width: 320, height: 160, alignment: .topLeading)
+                .offset(y: -67)
+                .frame(width: 320, height: 94, alignment: .topLeading)
+                .clipped()
+                .background(Theme.bg)
+            }
+        }.padding(16).background(Color(hex: 0x070B1B)), to: folder.appending(path: "p2-mid-03-progress.png"), scale: 2)
+
+        // Phase 2 storyboard 04: Milestone banner (Day panel, WEEKDAYS LEARNED): 0 / 80 / 160 / 3160 / 3220 / 3280 ms.
+        let bannerSamples: [(Int, CGFloat)] = [
+            (0, 0),
+            (80, CGFloat(Motion.ease(80.0 / Double(Motion.bannerEnterMs)))),
+            (160, 1),
+            (3160, 1),
+            (3220, CGFloat(1 - Motion.ease(60.0 / Double(Motion.bannerExitMs)))),
+            (3280, 0),
+        ]
+        try write(HStack(spacing: 16) {
+            ForEach(bannerSamples, id: \.0) { _, progress in
+                PanelView(state: state(80, .holding, .auto, 80, enough, daypart: .day),
+                          bannerOverride: (.weekdaysReady, progress))
+            }
+        }.padding(16).background(Color(hex: 0x070B1B)), to: folder.appending(path: "p2-mid-04-banner.png"), scale: 2)
     }
 
     @MainActor private func write(_ view: some View, to url: URL, scale: CGFloat) throws {

@@ -18,6 +18,12 @@ import Testing
         return try! JSONSerialization.jsonObject(with: data) as! [String: Any]
     }
 
+    private static var phase2MotionJSON: [String: Any] {
+        let url = repoRoot.appending(path: "Design/Phase2/motion-values.json")
+        let data = try! Data(contentsOf: url)
+        return try! JSONSerialization.jsonObject(with: data) as! [String: Any]
+    }
+
     private static var displayIsAwake: Bool { !NSScreen.screens.isEmpty && Notifier.ownerCanSee }
 
     // MARK: - Timing constants & JSON parity
@@ -130,11 +136,86 @@ import Testing
             #expect(actual.right == expected[1])
         }
 
-        // Lab tabs: x 18...160 and 160...302 (local width 284).
+        // Lab tabs (Phase 1 two tabs and Phase 2 three tabs).
         let leftTab = Motion.tabBounds(index: 0, count: 2, width: 284)
         let rightTab = Motion.tabBounds(index: 1, count: 2, width: 284)
         #expect(18 + leftTab.left == 18 && 18 + leftTab.right == 160)
         #expect(18 + rightTab.left == 160 && 18 + rightTab.right == 302)
+
+        let threeEdges = Motion.tabEdges(count: 3, width: 284)
+        #expect(threeEdges.map { 18 + $0 } == [18, 112.5, 207.5, 302])
+        #expect(Motion.labTabPanelEdges == [18, 112.5, 207.5, 302])
+        // Interpolated indicator passes cleanly through the middle tab edges at index 1.
+        let at0 = Motion.tabIndicatorBounds(fractionalIndex: 0, edges: Motion.labTabPanelEdges)
+        let at1 = Motion.tabIndicatorBounds(fractionalIndex: 1, edges: Motion.labTabPanelEdges)
+        let at2 = Motion.tabIndicatorBounds(fractionalIndex: 2, edges: Motion.labTabPanelEdges)
+        let atHalf = Motion.tabIndicatorBounds(fractionalIndex: 0.5, edges: Motion.labTabPanelEdges)
+        #expect(at0 == (18, 112.5))
+        #expect(at1 == (112.5, 207.5))
+        #expect(at2 == (207.5, 302))
+        #expect(atHalf == (65.5, 160))
+    }
+
+    @Test func phase2TimingConstantsAndMathsMatchMotionValuesJSON() throws {
+        let root = Self.phase2MotionJSON
+
+        func check(_ actual: Int, _ item: String, _ key: String) throws {
+            let section = try #require(root[item] as? [String: Any])
+            let durations = try #require(section["durationsMs"] as? [String: Any])
+            let expected = try #require(durations[key] as? Int)
+            #expect(actual == expected, "Phase 2 \(item).\(key)")
+        }
+
+        func curve(_ item: String) throws -> [Double] {
+            let section = try #require(root[item] as? [String: Any])
+            let raw = try #require(section["curve"] as? [NSNumber])
+            return raw.map(\.doubleValue)
+        }
+
+        try check(Motion.labTabMs, "01", "slide")
+        try check(Motion.labTabMs, "01", "blend")
+        try check(Motion.findingsPageMs, "02", "travel")
+        try check(Motion.findingsPageMs, "02", "blend")
+        try check(Motion.progressFillMs, "03", "fill")
+        try check(Motion.bannerEnterMs, "04", "enter")
+        try check(Motion.bannerHoldMs, "04", "hold")
+        try check(Motion.bannerExitMs, "04", "exit")
+
+        for item in ["01", "02", "04"] {
+            let c = try curve(item)
+            #expect(c == [Motion.standardCurve.0, Motion.standardCurve.1, Motion.standardCurve.2, Motion.standardCurve.3])
+        }
+
+        // Findings page slide endpoints and midpoint.
+        let p0 = Motion.findingsPageSlide(progress: 0)
+        let pHalf = Motion.findingsPageSlide(progress: 0.5)
+        let p1 = Motion.findingsPageSlide(progress: 1)
+        #expect(p0.routineX == 0 && p0.routineOpacity == 1 && p0.habitsX == 16 && p0.habitsOpacity == 0)
+        #expect(pHalf.routineX == -8 && pHalf.routineOpacity == 0.5 && pHalf.habitsX == 8 && pHalf.habitsOpacity == 0.5)
+        #expect(p1.routineX == -16 && p1.routineOpacity == 0 && p1.habitsX == 0 && p1.habitsOpacity == 1)
+
+        // Discrete progress reveal: 6 earned switches at 40/80/120/160/200/240 ms; 4 earned at 60/120/180/240 ms.
+        #expect(Motion.progressLitBlocks(earned: 0, elapsedMs: 120) == 0)
+        #expect(Motion.progressLitBlocks(earned: 6, elapsedMs: 0) == 0)
+        #expect(Motion.progressLitBlocks(earned: 6, elapsedMs: 39) == 0)
+        #expect(Motion.progressLitBlocks(earned: 6, elapsedMs: 40) == 1)
+        #expect(Motion.progressLitBlocks(earned: 6, elapsedMs: 60) == 1)
+        #expect(Motion.progressLitBlocks(earned: 6, elapsedMs: 120) == 3)
+        #expect(Motion.progressLitBlocks(earned: 6, elapsedMs: 180) == 4)
+        #expect(Motion.progressLitBlocks(earned: 6, elapsedMs: 240) == 6)
+        #expect(Motion.progressLitBlocks(earned: 4, elapsedMs: 0) == 0)
+        #expect(Motion.progressLitBlocks(earned: 4, elapsedMs: 60) == 1)
+        #expect(Motion.progressLitBlocks(earned: 4, elapsedMs: 120) == 2)
+        #expect(Motion.progressLitBlocks(earned: 4, elapsedMs: 180) == 3)
+        #expect(Motion.progressLitBlocks(earned: 4, elapsedMs: 240) == 4)
+
+        // Banner transform endpoints.
+        let b0 = Motion.bannerTransform(progress: 0)
+        let bHalf = Motion.bannerTransform(progress: 0.5)
+        let b1 = Motion.bannerTransform(progress: 1)
+        #expect(b0.offsetY == 8 && b0.opacity == 0)
+        #expect(bHalf.offsetY == 4 && bHalf.opacity == 0.5)
+        #expect(b1.offsetY == 0 && b1.opacity == 1)
     }
 
     @Test func meterFillAndMarkerMaths() {

@@ -368,9 +368,14 @@ struct PixelTabs<Item: Hashable>: View {
             ZStack {
                 Theme.well
                 GeometryReader { proxy in
-                    let bounds = indicatorOverride ?? Motion.tabBounds(index: selectedIndex, count: items.count, width: proxy.size.width)
-                    TabSelectionIndicator(left: bounds.left, right: bounds.right, glow: glow)
-                        .animation(reduceMotion || indicatorOverride != nil ? nil : Motion.curve(durationMs), value: selected)
+                    let edges = Motion.tabEdges(count: items.count, width: proxy.size.width)
+                    TabSelectionIndicator(
+                        fractionalIndex: CGFloat(selectedIndex),
+                        edges: edges,
+                        overrideBounds: indicatorOverride,
+                        glow: glow
+                    )
+                    .animation(reduceMotion || indicatorOverride != nil ? nil : Motion.curve(durationMs), value: selected)
                 }
             }
         }
@@ -378,30 +383,33 @@ struct PixelTabs<Item: Hashable>: View {
 }
 
 private struct TabSelectionIndicator: View {
-    var left: CGFloat
-    var right: CGFloat
+    var fractionalIndex: CGFloat
+    var edges: [CGFloat]
+    var overrideBounds: (left: CGFloat, right: CGFloat)?
     var glow: Glow
 
     private struct Cell: Shape {
-        var left: CGFloat
-        var right: CGFloat
+        var fractionalIndex: CGFloat
+        var edges: [CGFloat]
+        var overrideBounds: (left: CGFloat, right: CGFloat)?
         var height: CGFloat?
 
-        var animatableData: AnimatablePair<CGFloat, CGFloat> {
-            get { AnimatablePair(left, right) }
-            set { (left, right) = (newValue.first, newValue.second) }
+        var animatableData: CGFloat {
+            get { fractionalIndex }
+            set { fractionalIndex = newValue }
         }
 
         func path(in rect: CGRect) -> Path {
-            let x = Motion.snap(left), height = height ?? rect.height
-            return Path(CGRect(x: x, y: rect.height - height, width: max(0, Motion.snap(right) - x), height: height))
+            let bounds = overrideBounds ?? Motion.tabIndicatorBounds(fractionalIndex: fractionalIndex, edges: edges)
+            let x = Motion.snap(bounds.left), height = height ?? rect.height
+            return Path(CGRect(x: x, y: rect.height - height, width: max(0, Motion.snap(bounds.right) - x), height: height))
         }
     }
 
     var body: some View {
         ZStack {
-            Cell(left: left, right: right).fill(glow.main.opacity(0.22))
-            Cell(left: left, right: right, height: 3).fill(glow.main)
+            Cell(fractionalIndex: fractionalIndex, edges: edges, overrideBounds: overrideBounds).fill(glow.main.opacity(0.22))
+            Cell(fractionalIndex: fractionalIndex, edges: edges, overrideBounds: overrideBounds, height: 3).fill(glow.main)
         }
         .allowsHitTesting(false)
     }
