@@ -44,3 +44,20 @@ import Testing
     #expect(pose(10, ac: false, nil) == .low)
     #expect(Pose(battery: nil, temperature: nil) == .holding)
 }
+
+@Test(arguments: [(0, TimeOfDay.night), (6, .night), (7, .morning), (11, .morning), (12, .afternoon), (16, .afternoon), (17, .evening), (20, .evening), (21, .night), (23, .night)])
+func timeOfDay(hour: Int, expected: TimeOfDay) {
+    #expect(TimeOfDay(at: at(2026, 12, 14, hour, hour == 0 ? 0 : 59), calendar: newYork) == expected)
+    #expect(TimeOfDay(at: at(2026, 12, 14, hour), calendar: newYork) == expected)
+}
+
+@Test func nextTimeOfDay() {
+    func next(_ date: Date) -> Date? { TimeOfDay.nextChange(after: date, calendar: newYork) }
+    #expect(next(at(2026, 12, 14, 6, 59)) == at(2026, 12, 14, 7))
+    #expect(next(at(2026, 12, 14, 7)) == at(2026, 12, 14, 12))
+    #expect(next(at(2026, 12, 14, 21)) == at(2026, 12, 15, 7))
+    #expect(next(at(2027, 3, 13, 22)) == at(2027, 3, 14, 7))
+    var tokyo = newYork
+    tokyo.timeZone = TimeZone(identifier: "Asia/Tokyo")!
+    #expect(TimeOfDay(at: at(2026, 12, 14, 12), calendar: tokyo) == .night)
+}
