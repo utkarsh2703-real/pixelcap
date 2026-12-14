@@ -96,14 +96,19 @@ import Testing
         try tool("/usr/bin/codesign", "--verify", "--strict", installed.path)
     }
 
-    @Test func menuBarIconGrid() {
-        func count(_ bars: Int, _ status: StatusLabel) -> Int {
-            MenuBarIcon.pixels(MenuBarIconModel(percent: bars * 25, status: status)).joined().filter { $0 }.count
+    /// All fifteen icons, pixel for pixel.
+    @Test func menuBarIconMatchesTheDesign() throws {
+        let design = resources.deletingLastPathComponent().appending(path: "Design/Icons/menu-grids.json")
+        let grids = try JSONDecoder().decode([String: [String]].self, from: Data(contentsOf: design))
+        #expect(grids.count == 15)
+        for (name, status) in [("visor", StatusLabel.onBattery), ("bolt", .charging), ("lock", .holding)] {
+            for bars in 0...4 {
+                let pixels = MenuBarIcon.pixels(MenuBarIconModel(percent: bars * 25, status: status))
+                #expect(pixels.map { String($0.map { $0 ? "#" : "." }) } == grids["\(name)-\(bars)"], "\(name)-\(bars)")
+            }
         }
-        // Each bar is 2 x 6 pixels.
-        for bars in 1...4 { #expect(count(bars, .onBattery) - count(0, .onBattery) == bars * 12) }
-        #expect(count(4, .charging) != count(4, .holding))
-        #expect(MenuBarIcon.image(MenuBarIconModel(percent: 50, status: .full)).isTemplate)
+        let image = MenuBarIcon.image(MenuBarIconModel(percent: 50, status: .full))
+        #expect(image.isTemplate && image.size == NSSize(width: 18, height: 18))
     }
 
     @Test @MainActor func panelWindowOpensOnScreen() {

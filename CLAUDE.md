@@ -263,8 +263,8 @@ The status label always gives the precise state.
 
 - Silkscreen (SIL OFL) at 12 and 16 pt, 14 for status. On the main panel, numbers with `%` and `°` use our own glyphs in `PixelText.swift`.
 - `Resources/Art` holds the nine shipped images: four backdrops, the lab and four poses. Originals and mockups aren't shipped.
-- Menu bar icon: an 18 × 18 pt template image with 0–4 bars, a bolt when charging and a lock when holding.
-- App icon: `Scripts/make-icons.sh`.
+- Menu bar icon: an 18 × 18 pt template image of VOLT's battery with 0–4 bars. His visor gives way to a bolt when charging and a lock when holding. Tested against `Design/Icons/menu-grids.json`.
+- App icon: VOLT's portrait, `Design/Icons/AppIcon.iconset`, packed by `Scripts/make-icons.sh`.
 
 ---
 
@@ -283,7 +283,7 @@ pixelcap/
 │                                # Stores, Updater, Notifier, UI/
 ├── Resources/                   # Info.plist, Fonts/, Art/, OFL.txt
 ├── Tests/                       # PixelCapCoreTests, PixelCapAppTests (stores, restore, updater, AppModel, events, motion, scenes, live read-only sensors, icon, screenshots)
-├── Scripts/                     # make-app.sh, make-icons.sh, draw-icon.swift, make-dmg.sh, make-update.sh, sign-update.swift, uninstall.sh
+├── Scripts/                     # make-app.sh, make-icons.sh, make-dmg.sh, make-update.sh, sign-update.swift, uninstall.sh
 └── .github/workflows/           # ci.yml, release.yml
 ```
 
