@@ -350,6 +350,142 @@ import Testing
             }
         }
         try write(icons, to: folder.appending(path: "icons.png"), scale: 4)
+
+        // Phase 1 mid-animation frames at the exact storyboard times.
+        let dayPanelState = PanelState(
+            battery: BatteryInfo(percent: 80, onAC: true, isCharging: false), status: .holding,
+            health: 89, cycles: 340, temperature: 31.5, mode: .auto, limit: 80, reason: enough,
+            toppingUp: false, launchAtLogin: true, daypart: .day, insight: ready, charts: sampleCharts
+        )
+
+        // 01 Genie: 0 / 52 / 104 / 156 / 208 / 260 ms (opening with empty meter).
+        let openPanel = PanelWindow(rootView: PanelView(state: dayPanelState))
+        openPanel.show(below: NSRect(x: 500 + 148, y: 876, width: 24, height: 22), visible: NSRect(x: 0, y: 0, width: 1440, height: 876), animated: true)
+        let emptyPicture = try #require(openPanel.lastCapture)
+        let genieAnchor = NSRect(x: openPanel.frame.minX + 148, y: openPanel.frame.maxY + 4, width: 24, height: 22)
+        openPanel.hide(animated: false)
+        let genieTimes = [0, 52, 104, 156, 208, 260]
+        let genieMidFrames = try genieTimes.map { ms -> CGImage in
+            let g = GenieWindow(image: emptyPicture, panel: openPanel.frame, anchor: genieAnchor, opening: true) {}
+            g.move(to: CGFloat(ms) / CGFloat(Motion.genieOpenMs))
+            let size = g.frame.size
+            let w = Int(size.width * 2), h = Int(size.height * 2)
+            let ctx = try #require(CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                                             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            ctx.scaleBy(x: 2, y: 2)
+            g.contentView?.layer?.render(in: ctx)
+            return try #require(ctx.makeImage())
+        }
+        try write(HStack(spacing: 16) {
+            ForEach(genieMidFrames.indices, id: \.self) { i in
+                Image(decorative: genieMidFrames[i], scale: 2)
+                    .frame(width: 320, height: 520, alignment: .bottom)
+                    .background(Color(hex: 0x070B1B))
+            }
+        }.padding(16).background(Color(hex: 0x070B1B)), to: folder.appending(path: "mid-01-genie.png"), scale: 2)
+
+        // 02 Main -> For the Nerds: 0 / 50 / 100 / 150 / 200 ms.
+        let navTimes = [0, 50, 100, 150, 200]
+        try write(HStack(spacing: 16) {
+            ForEach(navTimes, id: \.self) { ms in
+                PanelView(state: dayPanelState, nerdsOpen: ms > 0, pageSlideOverride: CGFloat(ms) / CGFloat(Motion.pageSlideMs))
+            }
+        }.padding(16).background(Color(hex: 0x070B1B)), to: folder.appending(path: "mid-02-navigation.png"), scale: 2)
+
+        // 05 Mode selector (AUTO -> MANUAL, cyan): 0 / 30 / 60 / 90 / 120 / 150 ms.
+        let modeTimes = [0, 30, 60, 90, 120, 150]
+        let autoBounds = Motion.tabBounds(index: 0, count: 3, width: 280)
+        let manualBounds = Motion.tabBounds(index: 1, count: 3, width: 280)
+        try write(HStack(spacing: 16) {
+            ForEach(modeTimes, id: \.self) { ms in
+                let eased = Motion.ease(Double(ms) / Double(Motion.modeSlideMs))
+                let left = Motion.lerp(autoBounds.left, manualBounds.left, eased)
+                let right = Motion.lerp(autoBounds.right, manualBounds.right, eased)
+                ModeTabs(mode: .manual, glow: Glow(.holding), indicatorOverride: (left, right)) { _ in }
+                    .frame(width: 280)
+                    .padding(16)
+                    .background(Theme.bg)
+            }
+        }.padding(16).background(Color(hex: 0x070B1B)), to: folder.appending(path: "mid-05-selector.png"), scale: 2)
+
+        // 06 Battery fill (opening 260..500 ms, 80% charge & 80% limit): 260 / 308 / 356 / 404 / 452 / 500 ms.
+        let fillTimes = [260, 308, 356, 404, 452, 500]
+        let target80 = Motion.meterFillWidth(percent: 80)
+        try write(HStack(spacing: 16) {
+            ForEach(fillTimes, id: \.self) { ms in
+                let eased = Motion.ease(Double(ms - 260) / Double(Motion.batteryOpenMs))
+                let width = Motion.lerp(0, target80, eased)
+                VStack(spacing: 8) {
+                    HStack {
+                        PixelNumber(text: "80%", cell: 5).foregroundStyle(Theme.text)
+                        Spacer()
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack(spacing: 7) {
+                                PixelArt(rows: ["#.#", "#.#", "#.#"], cell: 4)
+                                Text("HOLDING").font(Theme.font(14, bold: true))
+                            }.foregroundStyle(Glow(.holding).main)
+                            Text("LIMIT 80%").font(Theme.font(12)).foregroundStyle(Theme.textMuted)
+                        }
+                    }
+                    BatteryMeter(percent: 80, limit: 80, glow: Glow(.holding), fillOverride: width)
+                }
+                .padding(20)
+                .frame(width: 320)
+                .background(Theme.bg)
+            }
+        }.padding(16).background(Color(hex: 0x070B1B)), to: folder.appending(path: "mid-06-battery.png"), scale: 2)
+
+        // 07 Limit marker and stripes (80 -> 95% cap at 62% charge): 0 / 40 / 80 / 120 / 160 ms.
+        let limitTimes = [0, 40, 80, 120, 160]
+        let cap80 = Motion.limitLocalX(80)
+        let cap95 = Motion.limitLocalX(95)
+        try write(HStack(spacing: 16) {
+            ForEach(limitTimes, id: \.self) { ms in
+                let eased = Motion.ease(Double(ms) / Double(Motion.limitTravelMs))
+                let cap = Motion.lerp(cap80, cap95, eased)
+                VStack(spacing: 8) {
+                    HStack {
+                        PixelNumber(text: "62%", cell: 5).foregroundStyle(Theme.text)
+                        Spacer()
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack(spacing: 7) {
+                                Bolt().frame(width: 9, height: 12)
+                                Text("CHARGING").font(Theme.font(14, bold: true))
+                            }.foregroundStyle(Glow(.charging).main)
+                            Text("LIMIT 95%").font(Theme.font(12)).foregroundStyle(Theme.textMuted)
+                        }
+                    }
+                    BatteryMeter(percent: 62, limit: 95, glow: Glow(.charging), capOverride: cap)
+                }
+                .padding(20)
+                .frame(width: 320)
+                .background(Theme.bg)
+            }
+        }.padding(16).background(Color(hex: 0x070B1B)), to: folder.appending(path: "mid-07-limit.png"), scale: 2)
+
+        // 09 Settings reveal (over day panel): 0 / 35 / 70 / 105 / 140 ms.
+        let settingsTimes = [0, 35, 70, 105, 140]
+        try write(HStack(spacing: 16) {
+            ForEach(settingsTimes, id: \.self) { ms in
+                let eased = Motion.ease(Double(ms) / Double(Motion.settingsOpenMs))
+                PanelView(state: dayPanelState, menuOpen: true, menuRevealOverride: CGFloat(eased))
+            }
+        }.padding(16).background(Color(hex: 0x070B1B)), to: folder.appending(path: "mid-09-settings.png"), scale: 2)
+
+        // 10 Graph bars and pointer (Daily Drop, slot 10 enters at 220 ms): 0 / 55 / 110 / 220 / 250 / 280 ms.
+        let graphTimes = [0, 55, 110, 220, 250, 280]
+        let dailyBars = sampleCharts.days.map { BarChart.Bar(label: $0.label, value: $0.drop) }
+        try write(HStack(spacing: 16) {
+            ForEach(graphTimes, id: \.self) { ms in
+                let growth = CGFloat(Motion.ease(Double(min(ms, Motion.graphEntryMs)) / Double(Motion.graphEntryMs)))
+                let hovered: Int? = ms >= 220 ? 9 : nil
+                let highlight = ms >= 220 ? CGFloat(Motion.ease(Double(ms - 220) / Double(Motion.graphHighlightInMs))) : 0
+                BarChart(title: "DAILY DROP", bars: dailyBars, ticks: [], line: LimitPlanner.comfortableDrop,
+                         glow: Glow(.holding), hovered: hovered, growth: growth, highlightOpacityOverride: highlight)
+                    .padding(18)
+                    .background(Theme.bg)
+            }
+        }.padding(16).background(Color(hex: 0x070B1B)), to: folder.appending(path: "mid-10-graphs.png"), scale: 2)
     }
 
     @MainActor private func write(_ view: some View, to url: URL, scale: CGFloat) throws {
