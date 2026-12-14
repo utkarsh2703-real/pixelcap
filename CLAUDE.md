@@ -153,9 +153,11 @@ The 12-hour window means the limit rises the evening before a busy morning, sinc
 
 **For the Nerds.** `LimitPlanner.explain` returns the working behind the plan, and the menu's FOR THE NERDS page shows it: stretches recorded, biggest drop, days seen of each type, usual need, weekday routine, reserve and AUTO's pick. Needs show `--` while learning. The planner is statistics, not a neural network, and the page says so.
 
+The page opens on its FINDINGS tab: ROUTINE (AUTO's pick, learning progress, next heavy period, busiest days) and HABITS (typical use, change, weekly summary), worded by `FindingsPresentation.swift` from `Design/Phase2/copy.md`. A new learning milestone shows a banner on the main panel for 3 s; an error replaces it.
+
 Its GRAPHS tab (`UsageCharts`) covers the last 28 days, finished stretches only: the biggest drop each day, the average of those by weekday, and how often the Mac is unplugged at each hour. A dashed line at 60% marks where a drop needs more than an 80% limit. Days not recorded leave a gap; recorded days without unplugged use show a stub. Pointing at a bar shows its value.
 
-The approved look is `Design/Concepts/nerds-numbers.png` and `nerds-graphs.png`: VOLT in the lab above two tabs. This page is always cyan, to match the lab's lights.
+The approved look is `Design/Concepts/nerds-numbers.png` and `nerds-graphs.png`: VOLT in the lab above the tabs, with `Design/Phase2/screens/` for FINDINGS. This page is always cyan, to match the lab's lights.
 
 ### 5.4 Quit and uninstall
 
@@ -337,7 +339,7 @@ macOS may occasionally charge to 100% to recalibrate, and may drain down to a ne
 
 **Status 2026-12-14:** the code for M1 to M6 is written, builds, and passes its unit tests. CI is green on GitHub. v0.7.0 is released. Still open: the manual checklist (§9.2), and the v1.0.0 release.
 
-**Redesign, agreed 2026-12-14:** (1) interface motion, released in v0.7.0, (2) findings and learning pages, (3) VOLT's reactions, (4) four times of day. ChatGPT designs, Antigravity builds `UI/` on its own branch, Claude does the backend, review, merging and releases. Each phase is tested as a whole before release. Approved designs: `Design/Phase1/motion-spec.md`, and `Design/Phase2/design-spec.md` with `copy.md`. The repo is public, so designs, tests and screenshots must use made-up usage, never the owner's history.
+**Redesign, agreed 2026-12-14:** (1) interface motion, released in v0.7.0, (2) findings and learning pages, built and not yet released, (3) VOLT's reactions, (4) four times of day. ChatGPT designs, Antigravity builds `UI/` on its own branch, Claude does the backend, review, merging and releases. Each phase is tested as a whole before release. Approved designs: `Design/Phase1/motion-spec.md`, and `Design/Phase2/design-spec.md` with `copy.md`. The repo is public, so designs, tests and screenshots must use made-up usage, never the owner's history.
 
 | M | Deliverable | Done when |
 |---|---|---|

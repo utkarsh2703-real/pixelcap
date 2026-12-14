@@ -243,6 +243,7 @@ struct PanelView: View {
             && bannerOverride == nil
             && !nerdsOpen
             && pageProgress == 0
+            && pageTrack == nil
             && !menuOpen
             && !menuMounted
             && state.problem == nil
