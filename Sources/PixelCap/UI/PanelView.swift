@@ -82,12 +82,18 @@ struct PanelView: View {
     var menuRevealOverride: CGFloat? = nil
     var pageSlideOverride: CGFloat? = nil
     var bannerOverride: (milestone: LearningMilestone, progress: CGFloat)? = nil
+    var reactionOverride: ReactionSnapshot? = nil
+    var reduceMotionOverride: Bool? = nil
     var bannerHoldMs: Int = Motion.bannerHoldMs
+    var landingDelayMs: Int = VoltReaction.landingDelayMs
+    var onReactionChange: ((VoltReaction?) -> Void)? = nil
+    var onBannerStart: ((LearningMilestone) -> Void)? = nil
     @State var menuOpen: Bool
     @State var nerdsOpen: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.panelSession) private var session
     @Environment(\.panelLanded) private var panelLanded
+    @Environment(\.meterPhase) private var meterPhase
     @State private var displayedGlow: Glow
     @State private var glowTarget: Pose
     @State private var glowTask: Task<Void, Never>?
@@ -98,6 +104,12 @@ struct PanelView: View {
     @State private var pageTrack: Motion.Track?
     @State private var nerdsEntryID = 0
     @State private var findingsProgressPlayed: Bool
+    @State private var reactionQueue: ReactionQueue
+    @State private var activeReaction: ActiveReaction?
+    @State private var nextReactionID = 0
+    @State private var openingGateReady = false
+    @State private var openingGateTask: Task<Void, Never>?
+    @State private var isDraining = false
     @State private var activeBanner: LearningMilestone?
     @State private var bannerProgress: CGFloat = 0
     @State private var bannerTask: Task<Void, Never>?
@@ -112,7 +124,12 @@ struct PanelView: View {
         menuRevealOverride: CGFloat? = nil,
         pageSlideOverride: CGFloat? = nil,
         bannerOverride: (milestone: LearningMilestone, progress: CGFloat)? = nil,
-        bannerHoldMs: Int = Motion.bannerHoldMs
+        reactionOverride: ReactionSnapshot? = nil,
+        reduceMotionOverride: Bool? = nil,
+        bannerHoldMs: Int = Motion.bannerHoldMs,
+        landingDelayMs: Int = VoltReaction.landingDelayMs,
+        onReactionChange: ((VoltReaction?) -> Void)? = nil,
+        onBannerStart: ((LearningMilestone) -> Void)? = nil
     ) {
         self.state = state
         self.actions = actions
@@ -121,7 +138,12 @@ struct PanelView: View {
         self.menuRevealOverride = menuRevealOverride
         self.pageSlideOverride = pageSlideOverride
         self.bannerOverride = bannerOverride
+        self.reactionOverride = reactionOverride
+        self.reduceMotionOverride = reduceMotionOverride
         self.bannerHoldMs = bannerHoldMs
+        self.landingDelayMs = landingDelayMs
+        self.onReactionChange = onReactionChange
+        self.onBannerStart = onBannerStart
         _menuOpen = State(initialValue: menuOpen)
         _nerdsOpen = State(initialValue: nerdsOpen)
         _displayedGlow = State(initialValue: Glow(state.pose))
@@ -130,10 +152,24 @@ struct PanelView: View {
         _menuProgress = State(initialValue: menuRevealOverride ?? (menuOpen ? 1 : 0))
         _pageProgress = State(initialValue: pageSlideOverride ?? (nerdsOpen ? 1 : 0))
         _findingsProgressPlayed = State(initialValue: nerdsOpen)
+        _reactionQueue = State(initialValue: ReactionQueue(pose: state.pose))
     }
 
     private var glow: Glow { displayedGlow }
     private var adjustable: Bool { state.mode == .manual && !state.toppingUp }
+    private var effectiveReduceMotion: Bool { reduceMotionOverride ?? reduceMotion }
+    private var motionSuppressed: Bool { effectiveReduceMotion || state.lowPowerMode }
+
+    private var displayedReaction: ActiveReaction? {
+        guard reactionOverride == nil,
+              panelLanded,
+              meterPhase != .capturingOpen,
+              state.problem == nil,
+              !menuOpen,
+              !nerdsOpen,
+              !motionSuppressed else { return nil }
+        return activeReaction
+    }
 
     var body: some View {
         let activePageProgress = pageSlideOverride ?? pageProgress
@@ -157,51 +193,50 @@ struct PanelView: View {
         }
         .frame(width: 320, height: 516)
         .background(Theme.bg)
-        .onAppear { consumeNextEventIfReady() }
-        .onChange(of: state.pose) { _, newPose in transitionGlow(to: newPose) }
-        .onChange(of: panelLanded) { _, landed in
-            if landed {
-                consumeNextEventIfReady()
-            } else {
-                cancelBannerImmediately()
-            }
+        .onAppear { handleLandingChange(panelLanded) }
+        .onChange(of: state.pose) { _, newPose in
+            transitionGlow(to: newPose)
+            apply(reactionQueue.poseChanged(to: newPose))
         }
-        .onChange(of: events) { _, _ in consumeNextEventIfReady() }
+        .onChange(of: panelLanded) { _, landed in
+            handleLandingChange(landed)
+        }
+        .onChange(of: events) { _, newEvents in
+            guard !newEvents.isEmpty else { return }
+            consumeEvents()
+        }
         .onChange(of: state.problem) { _, problem in
             if problem != nil {
-                cancelBannerImmediately()
+                interruptPlayback()
             } else {
-                consumeNextEventIfReady()
+                consumeEvents()
             }
         }
         .onChange(of: menuOpen) { _, open in
             if open {
-                cancelBannerImmediately()
+                interruptPlayback()
             } else if !menuMounted {
-                consumeNextEventIfReady()
+                consumeEvents()
             }
         }
         .onChange(of: menuMounted) { _, mounted in
-            if !mounted { consumeNextEventIfReady() }
+            if !mounted { consumeEvents() }
         }
         .onChange(of: nerdsOpen) { _, open in
             if open {
-                cancelBannerImmediately()
-            } else if pageProgress == 0 {
-                consumeNextEventIfReady()
+                interruptPlayback()
+            } else if pageProgress == 0 && pageTrack == nil {
+                consumeEvents()
             }
         }
         .onChange(of: pageProgress) { _, progress in
-            if progress == 0 && !nerdsOpen { consumeNextEventIfReady() }
+            if progress == 0 && !nerdsOpen && pageTrack == nil { consumeEvents() }
         }
         .onChange(of: state.lowPowerMode) { _, lowPower in
-            if lowPower && activeBanner != nil {
-                var snap = Transaction()
-                snap.disablesAnimations = true
-                withTransaction(snap) { bannerProgress = 1 }
-            }
+            handleMotionSuppressionChange(lowPower || effectiveReduceMotion)
         }
-        .onChange(of: reduceMotion) { _, reduced in
+        .onChange(of: effectiveReduceMotion) { _, reduced in
+            handleMotionSuppressionChange(reduced || state.lowPowerMode)
             guard reduced else { return }
             cancelGlowTransition(resolveTo: state.pose)
             menuTrack = nil
@@ -210,15 +245,11 @@ struct PanelView: View {
             pageTrack = nil
             session?.pageSlide = nil
             pageProgress = nerdsOpen ? 1 : 0
-            if activeBanner != nil {
-                var snap = Transaction()
-                snap.disablesAnimations = true
-                withTransaction(snap) { bannerProgress = 1 }
-            }
         }
         .onDisappear {
+            cancelOpeningGate()
             cancelGlowTransition(resolveTo: state.pose)
-            cancelBannerImmediately()
+            interruptPlayback()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { note in
             guard session?.window == nil || note.object as AnyObject? === session?.window else { return }
@@ -226,8 +257,9 @@ struct PanelView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: PanelWindow.didHide)) { note in
             guard session?.window == nil || note.object as AnyObject? === session?.window else { return }
+            cancelOpeningGate()
             closeMenuImmediately()
-            cancelBannerImmediately()
+            interruptPlayback()
             findingsProgressPlayed = false
             nerdsOpen = false
             pageProgress = 0
@@ -237,34 +269,137 @@ struct PanelView: View {
         }
     }
 
-    private var canConsumeBanner: Bool {
+    private var canConsumeEvents: Bool {
         panelLanded
-            && takeEvent != nil
+            && openingGateReady
+            && meterPhase != .capturingOpen
             && bannerOverride == nil
+            && reactionOverride == nil
             && !nerdsOpen
             && pageProgress == 0
             && pageTrack == nil
             && !menuOpen
             && !menuMounted
             && state.problem == nil
-            && activeBanner == nil
     }
 
-    private func consumeNextEventIfReady() {
-        guard canConsumeBanner, let takeEvent else { return }
-        while let event = takeEvent() {
-            if case let .learned(milestone) = event {
-                presentBanner(milestone)
-                return
+    private func handleLandingChange(_ landed: Bool) {
+        if !landed {
+            cancelOpeningGate()
+            interruptPlayback()
+            return
+        }
+        if motionSuppressed {
+            openingGateTask?.cancel()
+            openingGateTask = nil
+            openingGateReady = true
+            consumeEvents()
+            return
+        }
+        if case .openingFill = meterPhase {
+            openingGateTask?.cancel()
+            openingGateReady = false
+            let delay = landingDelayMs
+            openingGateTask = Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(delay))
+                guard !Task.isCancelled, panelLanded else { return }
+                openingGateTask = nil
+                openingGateReady = true
+                consumeEvents()
+            }
+        } else {
+            openingGateTask?.cancel()
+            openingGateTask = nil
+            openingGateReady = true
+            consumeEvents()
+        }
+    }
+
+    private func cancelOpeningGate() {
+        openingGateTask?.cancel()
+        openingGateTask = nil
+        openingGateReady = false
+    }
+
+    private func handleMotionSuppressionChange(_ suppressed: Bool) {
+        apply(reactionQueue.motionSuppressionChanged(suppressed: suppressed))
+        guard suppressed else { return }
+        if activeBanner != nil {
+            var snap = Transaction()
+            snap.disablesAnimations = true
+            withTransaction(snap) { bannerProgress = 1 }
+        }
+        if panelLanded && !openingGateReady {
+            openingGateTask?.cancel()
+            openingGateTask = nil
+            openingGateReady = true
+            consumeEvents()
+        }
+    }
+
+    private func consumeEvents() {
+        guard canConsumeEvents, !isDraining else { return }
+        isDraining = true
+        defer { isDraining = false }
+
+        var drained: [VoltEvent] = []
+        if let takeEvent {
+            while let event = takeEvent() {
+                drained.append(event)
             }
         }
+        guard !drained.isEmpty || (reactionQueue.activeBanner == nil && !reactionQueue.pendingBanners.isEmpty) else {
+            apply(reactionQueue.poseChanged(to: state.pose))
+            return
+        }
+        let out = reactionQueue.processBatch(drained, pose: state.pose, motionSuppressed: motionSuppressed)
+        apply(out)
+    }
+
+    private func apply(_ out: ReactionQueue.Output) {
+        if out.cancelBanner {
+            cancelBannerUI()
+        }
+        if out.cancelReaction && out.startReaction == nil {
+            cancelReactionUI()
+        }
+        if let reaction = out.startReaction {
+            nextReactionID += 1
+            activeReaction = ActiveReaction(id: nextReactionID, reaction: reaction)
+            onReactionChange?(reaction)
+        }
+        if let milestone = out.startBanner {
+            presentBanner(milestone)
+        }
+    }
+
+    private func interruptPlayback() {
+        apply(reactionQueue.interrupt())
+        cancelBannerUI()
+        cancelReactionUI()
+    }
+
+    private func finishReaction(id: Int) {
+        guard activeReaction?.id == id else { return }
+        activeReaction = nil
+        reactionQueue.reactionFinished()
+        onReactionChange?(nil)
+    }
+
+    private func cancelReactionUI() {
+        guard activeReaction != nil else { return }
+        var snap = Transaction()
+        snap.disablesAnimations = true
+        withTransaction(snap) { activeReaction = nil }
+        onReactionChange?(nil)
     }
 
     private func presentBanner(_ milestone: LearningMilestone) {
         bannerTask?.cancel()
         activeBanner = milestone
+        onBannerStart?(milestone)
         MilestoneBannerView.announce(FindingsCopy.milestoneText(milestone), window: session?.window)
-        let instant = reduceMotion || state.lowPowerMode
+        let instant = motionSuppressed
         let hold = bannerHoldMs
         if instant {
             var snap = Transaction()
@@ -281,7 +416,7 @@ struct PanelView: View {
             withTransaction(snap) { bannerProgress = 0 }
             bannerTask = Task { @MainActor in
                 guard !Task.isCancelled, activeBanner == milestone else { return }
-                if reduceMotion || state.lowPowerMode {
+                if motionSuppressed {
                     var instantSnap = Transaction()
                     instantSnap.disablesAnimations = true
                     withTransaction(instantSnap) { bannerProgress = 1 }
@@ -295,7 +430,7 @@ struct PanelView: View {
                 }
                 try? await Task.sleep(for: .milliseconds(Motion.bannerEnterMs + hold))
                 guard !Task.isCancelled, activeBanner == milestone else { return }
-                if reduceMotion || state.lowPowerMode {
+                if motionSuppressed {
                     finishBanner()
                 } else {
                     withAnimation(Motion.curve(Motion.bannerExitMs)) {
@@ -318,10 +453,11 @@ struct PanelView: View {
             activeBanner = nil
             bannerProgress = 0
         }
-        consumeNextEventIfReady()
+        apply(reactionQueue.bannerFinished(eligible: canConsumeEvents))
+        if canConsumeEvents { consumeEvents() }
     }
 
-    private func cancelBannerImmediately() {
+    private func cancelBannerUI() {
         bannerTask?.cancel()
         bannerTask = nil
         guard activeBanner != nil || bannerProgress != 0 else { return }
@@ -338,15 +474,15 @@ struct PanelView: View {
         if open && state.insight == nil { return }
         closeMenuImmediately()
         if open {
-            cancelBannerImmediately()
+            interruptPlayback()
             nerdsEntryID += 1
         }
-        if reduceMotion {
+        if effectiveReduceMotion {
             pageTrack = nil
             session?.pageSlide = nil
             nerdsOpen = open
             pageProgress = open ? 1 : 0
-            if !open { consumeNextEventIfReady() }
+            if !open { consumeEvents() }
             return
         }
         let current = pageTrack?.value() ?? Double(pageProgress)
@@ -363,14 +499,14 @@ struct PanelView: View {
             if (nerdsOpen && pageProgress == 1) || (!nerdsOpen && pageProgress == 0) {
                 pageTrack = nil
                 session?.pageSlide = nil
-                if !nerdsOpen { consumeNextEventIfReady() }
+                if !nerdsOpen { consumeEvents() }
             }
         }
     }
 
     private func setMenuOpen(_ open: Bool) {
         guard open != menuOpen else { return }
-        if reduceMotion {
+        if effectiveReduceMotion {
             menuOpen = open
             menuMounted = open
             menuProgress = open ? 1 : 0
@@ -409,7 +545,7 @@ struct PanelView: View {
         glowTask?.cancel()
         let destination = Glow(newPose)
         let hidden = session?.window?.isOpen == false || session?.meterPhase == .capturingOpen
-        if reduceMotion || hidden || displayedGlow == destination {
+        if effectiveReduceMotion || hidden || displayedGlow == destination {
             displayedGlow = destination
             glowTask = nil
             return
@@ -435,11 +571,17 @@ struct PanelView: View {
     private var main: some View {
         VStack(spacing: 0) {
             header
-            SceneView(daypart: state.daypart, pose: state.pose)
+            SceneView(
+                daypart: state.daypart,
+                pose: state.pose,
+                reaction: displayedReaction,
+                reactionOverride: reactionOverride,
+                onReactionComplete: { finishReaction(id: $0) }
+            )
                 .overlay(alignment: .bottom) {
                     if state.problem != nil {
                         problemBanner
-                    } else if let banner = bannerOverride?.milestone ?? activeBanner {
+                    } else if let banner = bannerOverride?.milestone ?? (panelLanded && meterPhase != .capturingOpen && !menuOpen && !nerdsOpen ? activeBanner : nil) {
                         MilestoneBannerView(
                             text: FindingsCopy.milestoneText(banner),
                             progress: bannerOverride?.progress ?? bannerProgress

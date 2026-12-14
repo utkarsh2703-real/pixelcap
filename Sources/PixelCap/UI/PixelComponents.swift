@@ -88,6 +88,9 @@ private struct AnimatableScalar<Content: View>: View, Animatable {
 struct SceneView: View {
     var daypart: Daypart
     var pose: Pose
+    var reaction: ActiveReaction? = nil
+    var reactionOverride: ReactionSnapshot? = nil
+    var onReactionComplete: (Int) -> Void = { _ in }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -96,7 +99,12 @@ struct SceneView: View {
             backdrop(.day)
                 .opacity(daypart == .day ? 1 : 0)
                 .animation(reduceMotion ? nil : .easeInOut(duration: 2), value: daypart)
-            if let volt = Art.image(Art.name(pose)) {
+            if let override = reactionOverride {
+                VoltReactionLayer(pose: pose, reaction: override.reaction, elapsedMs: override.elapsedMs)
+            } else if let reaction {
+                ReactionRunner(pose: pose, active: reaction, onComplete: onReactionComplete)
+                    .id(reaction.id)
+            } else if let volt = Art.image(Art.name(pose)) {
                 Image(nsImage: volt).resizable().frame(width: 149, height: 149).padding(.bottom, 5)
             }
         }
