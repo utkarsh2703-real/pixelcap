@@ -164,54 +164,61 @@ struct BarChart: View {
     }
 }
 
-private struct ChartHighlightLayer: View, Animatable {
+// Shapes rather than Canvas: macOS sets aside tens of megabytes to animate one.
+
+private struct ChartHighlightLayer: View {
     var slotIndex: Int?
     var count: Int
     var opacity: CGFloat
 
-    var animatableData: CGFloat {
-        get { opacity }
-        set { opacity = newValue }
-    }
-
     var body: some View {
-        Canvas { context, size in
-            guard let slotIndex, count > 0, opacity > 0 else { return }
-            let slot = size.width / CGFloat(count)
-            let base: CGFloat = 55
-            let x = Motion.snap(slot * CGFloat(slotIndex))
-            let width = Motion.snap(slot)
-            context.fill(Path(CGRect(x: x, y: 0, width: width, height: base)), with: .color(Theme.track.opacity(Double(min(max(opacity, 0), 1)))))
+        if let slotIndex, count > 0 {
+            let slot = 280 / CGFloat(count)
+            Theme.track
+                .frame(width: Motion.snap(slot), height: 55)
+                .offset(x: Motion.snap(slot * CGFloat(slotIndex)))
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .opacity(opacity)
+                .allowsHitTesting(false)
         }
-        .allowsHitTesting(false)
     }
 }
 
-private struct ChartBarsLayer: View, Animatable {
+private struct ChartBarsLayer: View {
     var bars: [BarChart.Bar]
     var growth: CGFloat
     var glow: Glow
 
-    var animatableData: CGFloat {
-        get { growth }
-        set { growth = newValue }
+    private struct Bars: Shape {
+        /// Full heights; nil draws nothing.
+        var heights: [CGFloat?]
+        var growth: CGFloat
+
+        var animatableData: CGFloat {
+            get { growth }
+            set { growth = newValue }
+        }
+
+        func path(in rect: CGRect) -> Path {
+            let width = Motion.barWidth(count: heights.count, plotWidth: rect.width)
+            return Path { path in
+                for (index, full) in heights.enumerated() {
+                    let height = Motion.snap((full ?? 0) * min(max(growth, 0), 1))
+                    guard height > 0 else { continue }
+                    path.addRect(CGRect(x: Motion.barX(index: index, count: heights.count, plotWidth: rect.width), y: 55 - height, width: width, height: height))
+                }
+            }
+        }
+    }
+
+    private func heights(_ wanted: (Int) -> Bool) -> [CGFloat?] {
+        bars.map { bar in bar.value.flatMap { wanted($0) ? Motion.barHeight(value: $0) : nil } }
     }
 
     var body: some View {
-        Canvas { context, size in
-            let g = min(max(growth, 0), 1)
-            guard g > 0 else { return }
-            let base: CGFloat = 55
-            let count = bars.count
-            let barWidth = Motion.barWidth(count: count, plotWidth: size.width)
-            for (index, bar) in bars.enumerated() {
-                guard let fullHeight = Motion.barHeight(value: bar.value, plotHeight: base) else { continue }
-                let height = Motion.snap(fullHeight * g)
-                guard height > 0 else { continue }
-                let x = Motion.barX(index: index, count: count, plotWidth: size.width)
-                context.fill(Path(CGRect(x: x, y: base - height, width: barWidth, height: height)),
-                             with: .color((bar.value ?? 0) > 0 ? glow.main : Theme.line))
-            }
+        ZStack {
+            Bars(heights: heights { $0 > 0 }, growth: growth).fill(glow.main)
+            Bars(heights: heights { $0 <= 0 }, growth: growth).fill(Theme.line)
         }
         .allowsHitTesting(false)
     }

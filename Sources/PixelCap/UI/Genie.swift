@@ -65,6 +65,7 @@ final class GenieWindow: NSPanel {
     /// Can be flipped midway to turn the panel around.
     var opening: Bool
     private(set) var progress: CGFloat
+    let picture: CGImage
     private let shape: Genie
     private var strips: [CALayer] = []
     private let done: () -> Void
@@ -76,6 +77,7 @@ final class GenieWindow: NSPanel {
     init(image: CGImage, panel: NSRect, anchor: NSRect, opening: Bool, done: @escaping () -> Void) {
         self.opening = opening
         self.done = done
+        picture = image
         progress = opening ? 0 : 1
         let left = min(panel.minX, anchor.minX), right = max(panel.maxX, anchor.maxX)
         shape = Genie(icon: anchor.minX - left...anchor.maxX - left, panel: panel.minX - left...panel.maxX - left,
