@@ -1,0 +1,142 @@
+{
+  "shared": {
+    "panelPt": [
+      320,
+      516
+    ],
+    "pixelsPerPt": 2,
+    "palette": {
+      "background": "#121833",
+      "well": "#0B1128",
+      "track": "#283455",
+      "stripe": "#415179",
+      "line": "#334265",
+      "ink": "#091633",
+      "text": "#F4F6FF",
+      "muted": "#ABB9DC",
+      "cyan": [
+        "#46F4FF",
+        "#13B7D2"
+      ],
+      "lime": [
+        "#A6F21A",
+        "#6CB300"
+      ],
+      "orange": [
+        "#FFB01F",
+        "#D97A00"
+      ],
+      "red": [
+        "#FF4655",
+        "#B81E33"
+      ]
+    },
+    "geometry": "Top-left origin. Snap edges to 0.5 pt, ties toward positive infinity. No easing overshoot, resampling, new shadows or blur.",
+    "timing": "Elapsed milliseconds. Curves use CSS cubic-bezier. Delays 0. Static dwell is not animation. Nothing repeats or runs while hidden. All unlisted opacity is 1.",
+    "input": "Commit selection, focus and destination hit targets immediately. Visual layers ignore input. Hide cancels all playback. Reduce Motion takes precedence. Low Power Mode keeps tab and page feedback, resolves progress immediately and shows the stationary banner."
+  },
+  "01": {
+    "name": "Three tabs",
+    "storyboard": "storyboards/01-tabs.png",
+    "trigger": "Choose a different tab.",
+    "durationsMs": {
+      "slide": 160,
+      "blend": 160
+    },
+    "delayMs": 0,
+    "curve": [
+      0.2,
+      0,
+      0.2,
+      1
+    ],
+    "motion": "Header and lab remain fixed. From the old index to the new index interpolate the fractional index over 160 ms. For each interval linearly interpolate the two edges between adjacent pairs of [18,112.5,207.5,302] pt. Selected block y 125 h 32, #46F4FF at 0.22 on #0B1128, opaque underline y 154 h 3. At 0 ms swap label colours between #ABB9DC and #46F4FF. Clip below y 157 to the panel. Blend old and new bodies 1 → 0 and 0 → 1 with complementary weights. A direct jump never activates the middle tab. Keep Phase 1 Graphs growth at 220 ms concurrent with selection.",
+    "interrupt": "Retarget from current index and visible blend over 160 ms. Keep the selected Findings page during this panel opening. Repeated selection is a no-op.",
+    "reduceMotion": "Instant destination.",
+    "samplesMs": [
+      0,
+      40,
+      80,
+      120,
+      160
+    ],
+    "example": "Selection detail, Findings to Graphs."
+  },
+  "02": {
+    "name": "Findings pages",
+    "storyboard": "storyboards/02-pages.png",
+    "trigger": "Press enabled next or previous arrow.",
+    "durationsMs": {
+      "travel": 180,
+      "blend": 180
+    },
+    "delayMs": 0,
+    "curve": [
+      0.2,
+      0,
+      0.2,
+      1
+    ],
+    "motion": "Routine → Habits moves the outgoing body x 0 → −16 pt and the incoming body +16 → 0 pt. For Back invert both signs. Clip bodies to x 18–302, y 157–473. Mix over #121833 with complementary weights 1 → 0 and 0 → 1. Keep the header, lab, tabs, divider and footer still. Switch footer text, colours and enabled arrow at 0 ms. No wrap.",
+    "interrupt": "Reverse at the current sample by retracing elapsed time. Ignore disabled arrow clicks. On a tab change freeze the outgoing composite for the tab blend.",
+    "reduceMotion": "Instant destination.",
+    "samplesMs": [
+      0,
+      45,
+      90,
+      135,
+      180
+    ],
+    "example": "Heavy example, Routine to Habits."
+  },
+  "03": {
+    "name": "First progress reveal",
+    "storyboard": "storyboards/03-progress.png",
+    "trigger": "First Findings appearance per panel opening, concurrent with For the Nerds entry. Mark played at start. Reset only on panel close.",
+    "durationsMs": {
+      "fill": 240
+    },
+    "delayMs": 0,
+    "curve": "Discrete holds. For each row of N earned blocks switch block k at 240 × k / N ms, k = 1…N. With N = 0 skip the row.",
+    "motion": "Both rows begin at 0 ms. At t ms show floor(N × t / 240) lit blocks, bounded to N. N = min(recorded, needed). Change #334265 to #46F4FF left to right without moving geometry. Counts and READY are final from 0 ms. For 6 and 4 earned blocks the times are [40,80,120,160,200,240] and [60,120,180,240] ms.",
+    "interrupt": "If hidden, interrupted by a new count, or leaving Findings, resolve immediately to latest counts. Do not replay on Back, tab or page changes.",
+    "reduceMotion": "All earned blocks visible immediately.",
+    "samplesMs": [
+      0,
+      60,
+      120,
+      180,
+      240
+    ],
+    "example": "Halfway, isolated progress layer at full opacity."
+  },
+  "04": {
+    "name": "Milestone banner",
+    "storyboard": "storyboards/04-banner.png",
+    "trigger": "After main lands, when the shared event handler receives .learned and no error or menu is visible.",
+    "durationsMs": {
+      "enter": 160,
+      "hold": 3000,
+      "exit": 120
+    },
+    "delayMs": 0,
+    "curve": [
+      0.2,
+      0,
+      0.2,
+      1
+    ],
+    "motion": "Clip to x 0–320, y 164–196. From 0 to 160 ms move y 172 → 164 pt and opacity 0 → 1. Hold still until 3160 ms. From 3160 to 3280 ms move y 164 → 172 and opacity 1 → 0. The next eligible milestone starts after removal. Use a single cancellable deadline for the hold.",
+    "interrupt": "Errors take the slot immediately. Unshown milestones wait. Remove a visible one at once and treat it as seen. Never resume it. A menu or navigation away ends the visible banner. Leave pending milestones for main. Closing ends the visible banner and its deadline. No animation behind a hidden panel.",
+    "reduceMotion": "Instant y 164 and opacity 1 for 3000 ms, then remove immediately. Identical in Low Power Mode.",
+    "samplesMs": [
+      0,
+      80,
+      160,
+      3160,
+      3220,
+      3280
+    ],
+    "example": "Day panel, WEEKDAYS LEARNED. The middle frames bracket the stationary hold."
+  }
+}
