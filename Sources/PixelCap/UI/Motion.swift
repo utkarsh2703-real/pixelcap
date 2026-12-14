@@ -203,6 +203,14 @@ enum Motion {
         }
 
         /// Continuous sRGB mix for hover/press/toggle feedback.
+        static func blend(_ a: RGB, _ b: RGB, t: CGFloat) -> RGB {
+            let f = min(max(Double(t), 0), 1)
+            let r = UInt8((Double(a.r) + (Double(b.r) - Double(a.r)) * f).rounded())
+            let g = UInt8((Double(a.g) + (Double(b.g) - Double(a.g)) * f).rounded())
+            let bl = UInt8((Double(a.b) + (Double(b.b) - Double(a.b)) * f).rounded())
+            return RGB(r: r, g: g, b: bl)
+        }
+
         static func mix(_ a: RGB, _ b: RGB, t: CGFloat) -> Color {
             let f = min(max(Double(t), 0), 1)
             let r = (Double(a.r) + (Double(b.r) - Double(a.r)) * f) / 255
