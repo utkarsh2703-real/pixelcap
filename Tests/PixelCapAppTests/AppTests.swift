@@ -658,6 +658,91 @@ import Testing
                           bannerOverride: (.weekdaysReady, progress))
             }
         }.padding(16).background(Color(hex: 0x070B1B)), to: folder.appending(path: "p2-mid-04-banner.png"), scale: 2)
+
+        // Phase 3 screens (14 peak panels, 640 x 1032 px) & storyboards (9 boards, 640 x 304 px scenes).
+        func p3State(_ percent: Int, _ status: StatusLabel, _ mode: Mode, _ limit: Int?, _ reason: String = "",
+                     temperature: Double, topUp: Bool = false, daypart: Daypart) -> PanelState {
+            PanelState(
+                battery: BatteryInfo(percent: percent, onAC: status != .onBattery, isCharging: status == .charging),
+                status: status, health: 96, cycles: 127, temperature: temperature,
+                mode: mode, limit: limit, reason: reason, toppingUp: topUp,
+                launchAtLogin: true, daypart: daypart
+            )
+        }
+
+        let p3Screens: [(name: String, reaction: VoltReaction, banner: (LearningMilestone, CGFloat)?, makeState: (Daypart) -> PanelState)] = [
+            ("01-power-struggle", .powerStruggle, nil, { p3State(17, .onBattery, .off, nil, temperature: 28.5, daypart: $0) }),
+            ("02-system-upgrade", .systemUpgrade, nil, { p3State(85, .holding, .manual, 85, temperature: 29.5, daypart: $0) }),
+            ("03-eureka", .eureka, (.weekdaysReady, 1), { p3State(80, .holding, .auto, 80, enough, temperature: 29.5, daypart: $0) }),
+            ("04-victory", .victory, nil, { p3State(91, .onBattery, .auto, 80, enough, temperature: 29.5, daypart: $0) }),
+            ("05-tiny-victory", .tinyVictory, nil, { p3State(85, .holding, .manual, 85, temperature: 29.5, daypart: $0) }),
+            ("06-power-surge", .powerSurge, nil, { p3State(67, .charging, .auto, 100, temperature: 32.5, topUp: true, daypart: $0) }),
+            ("07-tiny-surge", .tinyPowerSurge, nil, { p3State(62, .charging, .auto, 95, "95% - BUSY FROM 12PM", temperature: 32.5, daypart: $0) }),
+        ]
+        for spec in p3Screens {
+            for (suffix, part) in [("day", Daypart.day), ("night", Daypart.night)] {
+                try write(
+                    PanelView(
+                        state: spec.makeState(part),
+                        bannerOverride: spec.banner,
+                        reactionOverride: ReactionSnapshot(reaction: spec.reaction, elapsedMs: Double(spec.reaction.peakMs))
+                    ),
+                    to: folder.appending(path: "p3-screen-\(spec.name)-\(suffix).png"),
+                    scale: 2
+                )
+            }
+        }
+
+        func storyScene(reaction: VoltReaction, pose: Pose, ms: Int, daypart: Daypart = .night, showBanner: Bool = false) -> some View {
+            let bannerProgress: CGFloat = ms <= 0 ? 0 : ms >= Motion.bannerEnterMs ? 1 : CGFloat(Motion.ease(Double(ms) / Double(Motion.bannerEnterMs)))
+            return SceneView(daypart: daypart, pose: pose, reactionOverride: ReactionSnapshot(reaction: reaction, elapsedMs: Double(ms)))
+                .overlay(alignment: .bottom) {
+                    if showBanner && ms > 0 {
+                        MilestoneBannerView(text: FindingsCopy.milestoneText(.weekdaysReady), progress: bannerProgress)
+                    }
+                }
+        }
+
+        func storyRow(_ frames: [(pose: Pose, ms: Int)], reaction: VoltReaction, daypart: Daypart = .night, showBanner: Bool = false) -> some View {
+            HStack(spacing: 12) {
+                ForEach(Array(frames.enumerated()), id: \.offset) { _, frame in
+                    storyScene(reaction: reaction, pose: frame.pose, ms: frame.ms, daypart: daypart, showBanner: showBanner)
+                }
+            }
+        }
+
+        let singleBoards: [(String, VoltReaction, [(Pose, Int)], Bool)] = [
+            ("01-power-struggle", .powerStruggle, [0, 120, 220, 300, 380, 460, 580, 720].map { (.low, $0) }, false),
+            ("02-system-upgrade", .systemUpgrade, [0, 140, 280, 420, 560, 700, 900].map { (.holding, $0) }, false),
+            ("03-eureka", .eureka, [0, 120, 240, 320, 480, 640, 800].map { (.holding, $0) }, true),
+            ("05-tiny-victory", .tinyVictory, [0, 100, 160, 240, 360, 480].map { (.holding, $0) }, false),
+            ("06-power-surge", .powerSurge, [0, 60, 140, 200, 300, 420].map { (.charging, $0) }, false),
+            ("07-tiny-surge", .tinyPowerSurge, [0, 50, 100, 160, 230, 300].map { (.charging, $0) }, false),
+            ("08-connection-swap", .tinyPowerSurge, [(Pose.holding, 0), (.holding, 50), (.holding, 100), (.charging, 120), (.charging, 160), (.charging, 230), (.charging, 300)], false),
+            ("09-eureka-charging", .eureka, [0, 120, 240, 320, 480, 640, 800].map { (.charging, $0) }, true),
+        ]
+        for (name, reaction, frames, showBanner) in singleBoards {
+            try write(
+                storyRow(frames, reaction: reaction, showBanner: showBanner)
+                    .padding(18)
+                    .background(Color(hex: 0x070B1B)),
+                to: folder.appending(path: "p3-story-\(name).png"),
+                scale: 2
+            )
+        }
+
+        // 04-victory has two rows: holding (night) and charging alternative (day).
+        let victoryTimes = [0, 140, 260, 360, 520, 680, 800, 960]
+        try write(
+            VStack(spacing: 18) {
+                storyRow(victoryTimes.map { (.holding, $0) }, reaction: .victory, daypart: .night)
+                storyRow(victoryTimes.map { (.charging, $0) }, reaction: .victory, daypart: .day)
+            }
+            .padding(18)
+            .background(Color(hex: 0x070B1B)),
+            to: folder.appending(path: "p3-story-04-victory.png"),
+            scale: 2
+        )
     }
 
     @MainActor private func write(_ view: some View, to url: URL, scale: CGFloat) throws {
