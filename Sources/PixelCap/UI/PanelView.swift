@@ -64,20 +64,27 @@ struct LivePanel: View {
 struct PanelView: View {
     var state: PanelState
     var actions = PanelActions()
+    var menuRevealOverride: CGFloat? = nil
     @State var menuOpen: Bool
     @State var nerdsOpen: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var displayedGlow: Glow
     @State private var glowTarget: Pose
     @State private var glowTask: Task<Void, Never>?
+    @State private var menuMounted: Bool
+    @State private var menuProgress: CGFloat
+    @State private var menuTrack: Motion.Track?
 
-    init(state: PanelState, actions: PanelActions = PanelActions(), menuOpen: Bool = false, nerdsOpen: Bool = false) {
+    init(state: PanelState, actions: PanelActions = PanelActions(), menuOpen: Bool = false, nerdsOpen: Bool = false, menuRevealOverride: CGFloat? = nil) {
         self.state = state
         self.actions = actions
+        self.menuRevealOverride = menuRevealOverride
         _menuOpen = State(initialValue: menuOpen)
         _nerdsOpen = State(initialValue: nerdsOpen)
         _displayedGlow = State(initialValue: Glow(state.pose))
         _glowTarget = State(initialValue: state.pose)
+        _menuMounted = State(initialValue: menuOpen || menuRevealOverride != nil)
+        _menuProgress = State(initialValue: menuRevealOverride ?? (menuOpen ? 1 : 0))
     }
 
     private var glow: Glow { displayedGlow }
@@ -97,13 +104,54 @@ struct PanelView: View {
         .onChange(of: reduceMotion) { _, reduced in
             guard reduced else { return }
             cancelGlowTransition(resolveTo: state.pose)
+            menuTrack = nil
+            menuProgress = menuOpen ? 1 : 0
+            menuMounted = menuOpen
         }
         .onDisappear { cancelGlowTransition(resolveTo: state.pose) }
-        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in menuOpen = false }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in
+            closeMenuImmediately()
+        }
         .onReceive(NotificationCenter.default.publisher(for: PanelWindow.didHide)) { _ in
-            (menuOpen, nerdsOpen) = (false, false)
+            closeMenuImmediately()
+            nerdsOpen = false
             cancelGlowTransition(resolveTo: state.pose)
         }
+    }
+
+    private func setMenuOpen(_ open: Bool) {
+        guard open != menuOpen else { return }
+        if reduceMotion {
+            menuOpen = open
+            menuMounted = open
+            menuProgress = open ? 1 : 0
+            menuTrack = nil
+            return
+        }
+        let current = menuTrack?.value() ?? Double(menuProgress)
+        let target = open ? 1.0 : 0.0
+        let remaining = abs(target - current)
+        let duration = Motion.seconds(open ? Motion.settingsOpenMs : Motion.settingsCloseMs) * remaining
+        menuTrack = Motion.Track(from: current, to: target, startedAt: .now, duration: duration)
+        if open { menuMounted = true }
+        menuOpen = open
+        withAnimation(Motion.curve(seconds: duration)) {
+            menuProgress = CGFloat(target)
+        } completion: {
+            if !menuOpen && menuProgress == 0 {
+                menuMounted = false
+                menuTrack = nil
+            } else if menuOpen && menuProgress == 1 {
+                menuTrack = nil
+            }
+        }
+    }
+
+    private func closeMenuImmediately() {
+        menuOpen = false
+        menuMounted = false
+        menuProgress = 0
+        menuTrack = nil
     }
 
     private func transitionGlow(to newPose: Pose) {
@@ -153,7 +201,13 @@ struct PanelView: View {
             }
             .padding(.horizontal, 20)
         }
-        .overlay(alignment: .topTrailing) { if menuOpen { menu } }
+        .overlay(alignment: .topTrailing) {
+            if menuMounted || menuRevealOverride != nil {
+                MenuReveal(progress: menuRevealOverride ?? menuProgress, interactive: menuOpen, onDismiss: { setMenuOpen(false) }) {
+                    menuBox
+                }
+            }
+        }
     }
 
     private var header: some View {
@@ -162,7 +216,7 @@ struct PanelView: View {
             Text("PIXELCAP").font(Theme.font(16, bold: true)).tracking(-1).foregroundStyle(Theme.text)
             Spacer()
             updateButton
-            Button { menuOpen.toggle() } label: {
+            Button { setMenuOpen(!menuOpen) } label: {
                 PixelArt(rows: ["##..##..##", "##..##..##"], cell: 3)
                     .foregroundStyle(menuOpen ? glow.main : Theme.textMuted)
                     .frame(width: 44, height: 44)
@@ -194,29 +248,24 @@ struct PanelView: View {
         }
     }
 
-    private var menu: some View {
-        ZStack(alignment: .topTrailing) {
-            // Clicking anywhere else closes the menu.
-            Color.black.opacity(0.35)
-                .contentShape(Rectangle())
-                .onTapGesture { menuOpen = false }
-                .accessibilityHidden(true)
-            VStack(spacing: 0) {
-                PixelToggle(title: "LAUNCH AT LOGIN", isOn: state.launchAtLogin, glow: glow, action: actions.login)
-                PixelToggle(title: "REMINDERS", isOn: state.reminders, glow: glow, action: actions.reminders)
-                menuItem("FOR THE NERDS") { (menuOpen, nerdsOpen) = (false, true) }
-                Theme.line.frame(height: 2).padding(.vertical, 4)
-                menuItem("QUIT PIXELCAP", action: actions.quit)
+    private var menuBox: some View {
+        VStack(spacing: 0) {
+            PixelToggle(title: "LAUNCH AT LOGIN", isOn: state.launchAtLogin, glow: glow, action: actions.login)
+            PixelToggle(title: "REMINDERS", isOn: state.reminders, glow: glow, action: actions.reminders)
+            menuItem("FOR THE NERDS") {
+                closeMenuImmediately()
+                nerdsOpen = true
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .frame(width: 210)
-            .background(Theme.bg)
-            .padding(2)
-            .background(Theme.textMuted)
-            .padding(.trailing, 12)
+            Theme.line.frame(height: 2).padding(.vertical, 4)
+            menuItem("QUIT PIXELCAP", action: actions.quit)
         }
-        .padding(.top, 44)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .frame(width: 210)
+        .background(Theme.bg)
+        .padding(2)
+        .background(Theme.textMuted)
+        .padding(.trailing, 12)
     }
 
     private func menuItem(_ title: String, action: @escaping () -> Void) -> some View {
@@ -300,5 +349,34 @@ struct PanelView: View {
             Spacer()
             Stat(title: "TEMP", value: state.temperature.map { String(format: "%.1f°C", $0) } ?? "--")
         }
+    }
+}
+
+private struct MenuReveal<Content: View>: View, Animatable {
+    var progress: CGFloat
+    var interactive: Bool
+    var onDismiss: () -> Void
+    @ViewBuilder var content: () -> Content
+
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    var body: some View {
+        let clamped = min(max(progress, 0), 1)
+        let revealHeight = Motion.snap(Motion.menuHeight * clamped)
+        ZStack(alignment: .topTrailing) {
+            Color.black.opacity(Motion.menuDimmerOpacity * Double(clamped))
+                .contentShape(Rectangle())
+                .onTapGesture(perform: onDismiss)
+                .accessibilityHidden(true)
+            content()
+                .mask(alignment: .top) {
+                    Rectangle().frame(height: revealHeight)
+                }
+        }
+        .padding(.top, 44)
+        .allowsHitTesting(interactive)
     }
 }
