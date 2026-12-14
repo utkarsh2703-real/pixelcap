@@ -126,3 +126,17 @@ private func record(_ h: inout UsageHistory, _ percent: Int, _ onAC: Bool, _ dat
     #expect(charts.days.allSatisfy { $0.drop == nil })
     #expect(charts.weekdays == [Int?](repeating: nil, count: 7) && charts.hours == [Int](repeating: 0, count: 24))
 }
+
+@Test func graphsOnlyWalkTheDaysTheyShow() {
+    let now = at(2026, 12, 13, 12)
+    let days = (0..<28).map { UsageHistory.dayKey(now.addingTimeInterval(-Double($0) * 86400), newYork) }
+    func hours(_ start: Date, _ end: Date) -> [Int] {
+        UsageCharts(history: UsageHistory(sessions: [UnpluggedSession(start: start, end: end, startPercent: 90, endPercent: 50)], days: days), now: now, calendar: newYork).hours
+    }
+    // A damaged file: unplugged for two thousand years. Walking it all would take half a minute.
+    let began = Date.now
+    #expect(hours(now.addingTimeInterval(-1000 * 365 * 86400), now.addingTimeInterval(1000 * 365 * 86400)) == [Int](repeating: 100, count: 24))
+    #expect(Date.now.timeIntervalSince(began) < 5)
+    // Starting before the first day shown still counts from that day on.
+    #expect(hours(at(2026, 11, 15, 22), at(2026, 11, 16, 2)) == [3, 3] + [Int](repeating: 0, count: 22))
+}
