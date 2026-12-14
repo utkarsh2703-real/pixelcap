@@ -1,31 +1,25 @@
 import AppKit
 import PixelCapCore
 
-/// An 18-point template image on a one-point grid (two pixels on Retina).
+/// VOLT's battery, as an 18-point template image on a one-point grid (two
+/// pixels on Retina). Drawn from `Design/Icons/menu-grids.json`.
 enum MenuBarIcon {
-    private static let bolt = ["...#.", "..##.", "#####", "#####", ".##..", ".#..."]
-    private static let lock = [".###.", ".#.#.", "#####", "##.##", "##.##", "#####"]
+    private static let top = ["......######......", "......######......", "...############...", "..##..........##.."]
+    private static let visor = ["..#............#..", "..###........###..", "..#.###....###.#..", "..#...######...#..", "..#.....##.....#..", "..#............#.."]
+    private static let bolt = ["..#......###...#..", "..#.....###....#..", "..#....##......#..", "..#...######...#..", "..#.....###....#..", "..#....##......#.."]
+    private static let lock = ["..#.....##.....#..", "..#....#..#....#..", "..#....#..#....#..", "..#...######...#..", "..#...##..##...#..", "..#...######...#.."]
+    private static let bottom = ["..##..........##..", "..##############..", "..#............#..", "..#............#..", "..#............#..", "..#............#..", "...############...", ".................."]
 
     /// Rows of on/off pixels, top to bottom. Kept separate so it can be tested.
     static func pixels(_ model: MenuBarIconModel) -> [[Bool]] {
-        var grid = [[Bool]](repeating: [Bool](repeating: false, count: 18), count: 18)
-        func fill(_ xs: ClosedRange<Int>, _ ys: ClosedRange<Int>, _ on: Bool = true) {
-            for y in ys { for x in xs { grid[y][x] = on } }
+        let face = switch model.badge {
+        case .none: visor
+        case .bolt: bolt
+        case .lock: lock
         }
-        fill(0...14, 4...13)
-        fill(1...13, 5...12, false)
-        fill(15...16, 7...10)
-        for bar in 0..<model.bars { fill(2 + bar * 3...3 + bar * 3, 6...11) }
-
-        let art: [String]
-        switch model.badge {
-        case .none: return grid
-        case .bolt: art = bolt
-        case .lock: art = lock
-        }
-        fill(4...10, 5...12, false)
-        for (y, row) in art.enumerated() {
-            for (x, character) in row.enumerated() where character == "#" { grid[6 + y][5 + x] = true }
+        var grid = (top + face + bottom).map { $0.map { $0 == "#" } }
+        for bar in 0..<model.bars {
+            for y in 13...14 { for x in 4...5 { grid[y][x + bar * 3] = true } }
         }
         return grid
     }
