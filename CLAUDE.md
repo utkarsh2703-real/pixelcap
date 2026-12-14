@@ -186,6 +186,16 @@ Off until the owner turns on REMINDERS in the menu, which is when macOS asks for
 
 Probed 2026-12-13: an ad-hoc signed app can send notifications from `/Applications` but is refused in a temporary folder, and permission survives an update.
 
+### 5.8 Events and findings (for the redesign)
+
+`FRONTEND_CONTRACT.md` is the detail; these are the rules.
+
+- **Events** (`VoltEvent.swift`): plugging in, unplugging, limit reached, low battery, top ups, learning milestones, a newly confirmed limit, and an update. Each real change gives one event. `AppModel` queues them until the panel takes them; moments expire after 10 seconds, news waits.
+- `settings.json` remembers the milestones celebrated and the last version run, so neither repeats. Both are optional fields.
+- **Findings** (`UsageFindings.swift`) and **learning progress** (`LearningProgress.swift`) are computed with the plan, from the same history. Without enough of it they are nil. No confidence scores.
+- **Time of day** (`TimeOfDay`): morning 07:00, afternoon 12:00, evening 17:00, night 21:00.
+- No new repeating timers or network requests.
+
 ---
 
 ## 6. Battery data (read-only)
@@ -215,6 +225,8 @@ The approved look is `Design/Concepts/day-night.png`; `Design/Concepts/IMPLEMENT
 ### 7.1 Panel (320 × 516 pt, always the same size)
 
 A status item opens a borderless window. `MenuBarExtra` isn't used because its window has rounded corners.
+
+The motion in `Design/Phase1/motion-spec.md` is approved and being built; until it lands, the text below describes the app.
 
 It opens out of the menu bar icon and closes back into it with a genie effect (`Genie.swift`, 0.4 s, reversible midway, skipped with Reduce Motion). macOS has no public API for the Dock's version, so ours bends a picture of the panel. Clicking the icon again, clicking elsewhere or pressing Escape closes it. The system owns the icon, so global click monitors see clicks on it and must ignore them.
 
@@ -257,17 +269,17 @@ The status label always gives the precise state.
 
 ```
 pixelcap/
-├── CLAUDE.md  README.md  LICENSE (MIT)  Makefile  Package.swift
+├── CLAUDE.md  FRONTEND_CONTRACT.md  README.md  LICENSE (MIT)  Makefile  Package.swift
 ├── Design/                      # approved concepts and original artwork
 ├── Sources/
 │   ├── PixelCapCore/            # LimitPlanner, UsageHistory, LimitPolicy (modes, top up),
 │   │                            # Settings, BatteryInfo, StatusLabel, MenuBarIconModel, PanelScene, Update,
-│   │                            # Reminder
+│   │                            # Reminder, VoltEvent, LearningProgress, UsageFindings
 │   ├── PixelCapBridge/          # PowerUIClient.m, SMCRead.c, include/
 │   └── PixelCap/                # PixelCapApp, AppModel, PowerUILimiter, BatteryReader,
 │                                # Stores, Updater, Notifier, UI/
 ├── Resources/                   # Info.plist, Fonts/, Art/, OFL.txt
-├── Tests/                       # PixelCapCoreTests, PixelCapAppTests (stores, restore, updater, AppModel, live read-only sensors, icon, screenshots)
+├── Tests/                       # PixelCapCoreTests, PixelCapAppTests (stores, restore, updater, AppModel, events, live read-only sensors, icon, screenshots)
 ├── Scripts/                     # make-app.sh, make-icons.sh, draw-icon.swift, make-dmg.sh, make-update.sh, sign-update.swift, uninstall.sh
 └── .github/workflows/           # ci.yml, release.yml
 ```
@@ -288,7 +300,10 @@ Bundle ID `com.pixelcap.app`. Minimum macOS 26.4, where the charge limit first s
 | `Settings` | defaults; valid and invalid limits; corrupt and missing files; round trip |
 | `BatteryInfo` | complete, missing and malformed input |
 | `StatusLabel` | all five states and their boundaries |
-| `PanelScene` | both sides of 07:00 and 19:00, time zones, clock changes, every pose |
+| `PanelScene` | both sides of 07:00 and 19:00, and each time of day; time zones, clock changes, every pose |
+| `VoltEvent` | once per real change; repeated readings; small charges while holding; low battery bouncing around 20%; order, replacement and expiry |
+| `UsageFindings` | not enough history; ranking; medians around midnight; today left out; weeks, gaps and first weekday; heavy periods agree with the planner; clock changes |
+| `LearningProgress` | matches the planner day by day; milestones |
 | `Update` | version order; GitHub replies, good and bad; forged, damaged and missing signatures |
 | `Reminder` | busy, quiet and learning days; on power; OFF and manual limits; charge thresholds; once in 12 hours; real history |
 | `MenuBarIconModel` | bars at 0, 1, 24, 25, 50, 99, 100; bolt and lock |
@@ -320,7 +335,9 @@ macOS may occasionally charge to 100% to recalibrate, and may drain down to a ne
 
 ## 11. Milestones
 
-**Status 2026-12-13:** the code for M1 to M6 is written, builds, and passes its unit tests. CI is green on GitHub. v0.5.0 is released and installed. Still open: the manual checklist (§9.2), and the v1.0.0 release.
+**Status 2026-12-14:** the code for M1 to M6 is written, builds, and passes its unit tests. CI is green on GitHub. v0.6.1 is released. Still open: the manual checklist (§9.2), and the v1.0.0 release.
+
+**Redesign, agreed 2026-12-14:** (1) interface motion, (2) findings and learning pages, (3) VOLT's reactions, (4) four times of day. ChatGPT designs, Antigravity builds `UI/` on its own branch, Claude does the backend, review, merging and releases. Each phase is tested as a whole before release.
 
 | M | Deliverable | Done when |
 |---|---|---|

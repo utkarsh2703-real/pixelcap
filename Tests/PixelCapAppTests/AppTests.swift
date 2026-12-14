@@ -140,14 +140,19 @@ import Testing
         }
     }
 
+    /// Windows don't animate or take clicks reliably while the display sleeps.
+    private static var displayIsAwake: Bool { !NSScreen.screens.isEmpty && Notifier.ownerCanSee }
+
     /// Plays the real animation, including a change of mind halfway.
-    @Test(.enabled(if: !NSScreen.screens.isEmpty)) @MainActor func genieOpensClosesAndTurnsAround() async throws {
+    @Test(.enabled(if: displayIsAwake)) @MainActor func genieOpensClosesAndTurnsAround() async throws {
         let panel = PanelWindow(rootView: PanelView(state: PanelState(mode: .auto, limit: 80, reason: "", toppingUp: false, launchAtLogin: false)))
         let visible = try #require(NSScreen.screens.first).visibleFrame
         let icon = NSRect(x: visible.midX, y: visible.maxY, width: 22, height: 22)
         func settle() async throws {
             for _ in 0..<100 where panel.genie != nil { try await Task.sleep(for: .milliseconds(30)) }
-            #expect(panel.genie == nil)
+            // As a Bool, because printing a window crashes the test runner.
+            let finished = panel.genie == nil
+            #expect(finished)
         }
         panel.show(below: icon, visible: visible, animated: true)
         #expect(panel.isOpen && !panel.isVisible && panel.genie != nil)
@@ -164,7 +169,7 @@ import Testing
     }
 
     /// Sends real mouse events to the real window.
-    @Test @MainActor func buttonsRespondToClicks() async throws {
+    @Test(.enabled(if: displayIsAwake)) @MainActor func buttonsRespondToClicks() async throws {
         var log: [String] = []
         let actions = PanelActions(
             select: { log.append($0.rawValue) }, step: { log.append("step \($0)") }, topUp: { log.append("top up") },
