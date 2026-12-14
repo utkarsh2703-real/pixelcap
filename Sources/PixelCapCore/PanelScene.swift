@@ -1,25 +1,6 @@
 import Foundation
 
-/// Day or night backdrop, from the Mac's own clock.
-public enum Daypart: Sendable {
-    case day, night
-
-    static let dayStarts = 7
-    static let nightStarts = 19
-
-    public init(at date: Date, calendar: Calendar) {
-        self = (Self.dayStarts..<Self.nightStarts).contains(calendar.component(.hour, from: date)) ? .day : .night
-    }
-
-    /// When the backdrop next changes.
-    public static func nextChange(after date: Date, calendar: Calendar) -> Date? {
-        [dayStarts, nightStarts]
-            .compactMap { calendar.nextDate(after: date, matching: DateComponents(hour: $0, minute: 0, second: 0), matchingPolicy: .nextTime) }
-            .min()
-    }
-}
-
-/// A finer clock than `Daypart`, at fixed hours: real sunrise times would need
+/// Time of day at fixed local hours: real sunrise times would need
 /// the owner's location.
 public enum TimeOfDay: Int, CaseIterable, Sendable {
     /// Each case's value is the hour it starts.
@@ -45,6 +26,11 @@ public struct SceneTime: Equatable, Sendable {
 
     /// A change noticed later than this was slept through, not watched.
     static let onTime = 2.0
+
+    public init(_ time: TimeOfDay, fades: Bool = false) {
+        self.time = time
+        self.fades = fades
+    }
 
     public init(at date: Date, calendar: Calendar) {
         time = TimeOfDay(at: date, calendar: calendar)

@@ -2,32 +2,6 @@ import Foundation
 import Testing
 @testable import PixelCapCore
 
-@Test func backdropFollowsTheClock() {
-    func part(_ h: Int, _ m: Int) -> Daypart { Daypart(at: at(2026, 12, 13, h, m), calendar: newYork) }
-    #expect(part(6, 59) == .night)
-    #expect(part(7, 0) == .day)
-    #expect(part(18, 59) == .day)
-    #expect(part(19, 0) == .night)
-    #expect(part(0, 0) == .night)
-}
-
-@Test func backdropUsesLocalTime() {
-    var tokyo = newYork
-    tokyo.timeZone = TimeZone(identifier: "Asia/Tokyo")!
-    let noonInNewYork = at(2026, 12, 13, 12)
-    #expect(Daypart(at: noonInNewYork, calendar: newYork) == .day)
-    #expect(Daypart(at: noonInNewYork, calendar: tokyo) == .night)
-}
-
-@Test func nextBackdropChange() {
-    func next(_ date: Date) -> Date? { Daypart.nextChange(after: date, calendar: newYork) }
-    #expect(next(at(2026, 12, 13, 6, 59)) == at(2026, 12, 13, 7))
-    #expect(next(at(2026, 12, 13, 7)) == at(2026, 12, 13, 19))
-    #expect(next(at(2026, 12, 13, 19)) == at(2026, 12, 14, 7))
-    // Clocks go forward overnight on 14 March 2027.
-    #expect(next(at(2027, 3, 13, 22)) == at(2027, 3, 14, 7))
-}
-
 @Test func poses() {
     func pose(_ percent: Int, ac: Bool, charging: Bool = false, _ temperature: Double? = 31) -> Pose {
         Pose(battery: BatteryInfo(percent: percent, onAC: ac, isCharging: charging), temperature: temperature)
@@ -111,4 +85,6 @@ func sceneFadesWhenAChangeIsOnTime(hour: Int, expected: TimeOfDay) {
     #expect(scene.fades)
     scene.update(at: noon.addingTimeInterval(0.4), calendar: newYork, due: due, catchingUp: true)
     #expect(scene.time == .afternoon && !scene.fades)
+    #expect(SceneTime(.evening) == SceneTime(.evening, fades: false))
+    #expect(SceneTime(.morning, fades: true).fades)
 }

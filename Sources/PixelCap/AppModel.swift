@@ -13,7 +13,6 @@ final class AppModel: ObservableObject {
     @Published private(set) var temperature: Double?
     @Published private(set) var problem: PanelState.Problem?
     @Published private(set) var launchAtLogin = false
-    @Published private(set) var daypart = Daypart(at: .now, calendar: .autoupdatingCurrent)
 
     // For the frontend; see FRONTEND_CONTRACT.md.
     @Published private(set) var findings: UsageFindings
@@ -128,14 +127,11 @@ final class AppModel: ObservableObject {
     /// Picks the backdrop for the current time and wakes up for the next change.
     private func updateScene(now: Date = .now, catchingUp: Bool = false) {
         let calendar = Calendar.autoupdatingCurrent
-        let current = Daypart(at: now, calendar: calendar)
-        if current != daypart { daypart = current }
         var scene = sceneTime
         scene.update(at: now, calendar: calendar, due: nextScene, catchingUp: catchingUp)
         if scene != sceneTime { sceneTime = scene }
         sceneTimer?.invalidate()
-        nextScene = [Daypart.nextChange(after: now, calendar: calendar), TimeOfDay.nextChange(after: now, calendar: calendar)]
-            .compactMap({ $0 }).min()
+        nextScene = TimeOfDay.nextChange(after: now, calendar: calendar)
         guard let next = nextScene else { return }
         let timer = Timer(fire: next, interval: 0, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.updateScene() }
@@ -382,7 +378,6 @@ final class AppModel: ObservableObject {
             launchAtLogin: launchAtLogin,
             reminders: settings.reminders == true,
             problem: problem,
-            daypart: daypart,
             sceneTime: sceneTime,
             insight: insight,
             charts: charts,
