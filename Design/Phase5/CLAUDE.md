@@ -183,7 +183,7 @@ The picture above the tabs on For the Nerds, `scene-lab.png` (640 × 156 px, sho
 | `lab-bubbles-0` to `7.png` | 8 frames: they rise from the flask and vanish |
 | `lab-wave-0` to `7.png` | 8 frames: the wave scrolls across the screen |
 
-The last three are small crops whose positions are in `wind-values.json`. Frame 0 of everything, stacked, is exactly today's `scene-lab.png`. The test tubes, the liquid, the buttons and VOLT's body stay still. The text and graphs below never move because of this.
+The last three are small crops whose positions are in `wind-values.json`. Frame 0 of everything, stacked, is today's `scene-lab.png`, except within 2 px of a cloud's edge. The test tubes, the liquid, the buttons and VOLT's body stay still. The text and graphs below never move because of this.
 
 ---
 
@@ -221,7 +221,7 @@ PART A: SKY LAYERS, for each time of day
 3. city-<time>.png, 640 x 320. Haze, hills, buildings, windows, railings and roof. Transparent wherever the sky shows.
 
 Rules for the layers:
-- Stacked as sky, clouds at position 0, then city, they must reproduce scene-<time>.png exactly. If a few edge pixels can't match, for example where a spire crosses a cloud, list how many and where.
+- Stacked as sky, clouds at position 0, then city, they must reproduce scene-<time>.png, except within 2 px of a cloud's edge. There, clean art wins: a moving cloud may not carry the colour of what was behind it, and the sky may not keep a ghost of where a cloud was.
 - Clouds go in front of the sun or moon and behind every building.
 - Every pixel is either fully opaque or fully transparent. Hard edges, same pixel block size as now.
 - The top 8 px and bottom 8 px of each image are hidden.
@@ -246,7 +246,7 @@ Read section 3.6. Source: Resources/Art/scene-lab.png, 640 x 156.
 - Bubbles rise from the flask's neck, drift slightly and vanish before the top edge. No more than five at once.
 - The wave scrolls smoothly across the monitor and joins up with itself. It stays inside the screen.
 - People read numbers just below this picture, so keep it calm.
-- Frame 0 of every set, stacked, must reproduce scene-lab.png exactly.
+- Frame 0 of every set, stacked, must reproduce scene-lab.png, except within 2 px of a cloud's edge, as in Part A.
 - Add to wind-values.json, under lab: cloudPxPerTick, and for cape, bubbles and wave: rect [x, y, width, height], framesCount and ticksPerFrame.
 
 TECHNICAL LIMITS
@@ -278,17 +278,20 @@ CHECK BEFORE DELIVERING, with a script and not by eye, and report the numbers
 
 Run by script on the delivered files. If one fails, send it back to ChatGPT with the exact file and numbers. Don't repair the art by hand.
 
-- [ ] All 57 art files are present, with the right names, sizes, sRGB and file sizes
-- [ ] Sky is fully opaque; clouds and city contain only alpha 0 or 255
-- [ ] Sky + clouds at 0 + city equals `scene-<time>.png`. Any listed exceptions are under 0.2% of the visible pixels and can't be seen at normal size
-- [ ] Clouds never show in front of a building at any of the 1280 positions
-- [ ] Both cloud joins are clean: column 639 to 640, and 1279 to 0
-- [ ] Every cape frame equals frame 0 outside its cape box, including alpha
-- [ ] The cape stays 2 px inside the image, and inside the scene during every reaction
-- [ ] `wind-values.json` matches §3.4, or the change is explained
-- [ ] No personal details in the files or their metadata
-- [ ] The lab's frame 0 layers equal `scene-lab.png`, and nothing outside the three crops changes except clouds
-- [ ] The previews look right to the owner
+**Done 2026-12-14.** The art passed and is committed in this folder. The last box, the owner's look at the other skies, poses and lab, happens in the built app.
+
+- [x] All 57 art files are present, with the right names, sizes, sRGB and file sizes
+- [x] Sky is fully opaque; clouds and city contain only alpha 0 or 255
+- [x] Sky + clouds at 0 + city equals `scene-<time>.png`, except within 2 px of a cloud's edge
+- [x] Clouds keep no pale or dark fringe when they move, and no ghost outline stays in the sky (found 2026-12-14: an exact match had caused both)
+- [x] Clouds never show in front of a building at any of the 1280 positions
+- [x] Both cloud joins are clean: column 639 to 640, and 1279 to 0
+- [x] Every cape frame equals frame 0 outside its cape box, including alpha
+- [x] The cape stays 2 px inside the image, and inside the scene during every reaction
+- [x] `wind-values.json` matches §3.4, or the change is explained
+- [x] No personal details in the files or their metadata
+- [x] The lab's frame 0 layers equal `scene-lab.png` by the same rule, and nothing outside the three crops changes except clouds
+- [ ] The previews look right to the owner (the afternoon sample was approved)
 
 Then copy everything except `CLAUDE.md` into `Design/Phase5/` and commit.
 
@@ -337,10 +340,10 @@ RULES
 TESTS (Swift Testing, in a new Tests/PixelCapAppTests/WindTests.swift)
 - Values match wind-values.json. Shipped art is byte-identical to Design/Phase5/art.
 - Offsets and frames at ticks 0, 1, 319 and 320, and at a very large tick.
-- Tick 0 looks like Phase 4: each time's stacked layers against Design/Phase4/art/scene-<time>.png, allowing only the exceptions listed in decisions-and-checks.md.
+- Tick 0 looks like Phase 4: each time's stacked layers against Design/Phase4/art/scene-<time>.png, allowing differences only within 2 px of a cloud's edge.
 - In every cape frame, pixels outside the cape box equal frame 0.
 - In a real window: sky pixels change over time at both the left and right, and VOLT's body pixels don't.
-- The lab at tick 0 is exactly the old scene-lab.png; its clouds, cape, bubbles and wave change over time, and the tabs below don't redraw.
+- The lab at tick 0 is the old scene-lab.png by the same rule; its clouds, cape, bubbles and wave change over time, and the tabs below don't redraw.
 - On For the Nerds the rooftop's views don't update, and on the main page the lab's don't.
 - The clock stops for each of: closing, the page slide, Reduce Motion, Low Power Mode, window not visible. Prove it by the tick not changing.
 - Reduce Motion and Low Power Mode show tick 0. Reopening continues from the old tick.
