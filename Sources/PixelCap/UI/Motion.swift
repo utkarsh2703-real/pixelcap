@@ -79,6 +79,22 @@ enum Motion {
         return sample(y1, y2, (lo + hi) * 0.5)
     }
 
+    /// Tracks an in-flight scalar transition so interruptions compute exact remaining duration.
+    struct Track {
+        var from: Double
+        var to: Double
+        var startedAt: Date
+        var duration: Double
+        var linear = false
+
+        func value(at now: Date = .now) -> Double {
+            guard duration > 0 else { return to }
+            let t = min(max(now.timeIntervalSince(startedAt) / duration, 0), 1)
+            let eased = linear ? t : Motion.ease(t)
+            return from + (to - from) * eased
+        }
+    }
+
     // MARK: - Pure geometry
 
     /// Selector bounds inside a container of `width` pt (panel x = origin + local).
