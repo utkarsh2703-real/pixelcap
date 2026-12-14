@@ -223,7 +223,7 @@ A missing value shows `--`, never a guess.
 
 ## 7. UI: VOLT on the rooftop
 
-The approved look is `Design/Concepts/day-night.png`; `Design/Concepts/IMPLEMENTATION.md` is the brief. A 16-bit arcade HUD: navy `#121833`, hard pixels, one glow colour at a time. Colours live in `Theme.swift`.
+The approved look is `Design/Phase4/comparison.png`, from `Design/Concepts/day-night.png`; `Design/Concepts/IMPLEMENTATION.md` is the brief. A 16-bit arcade HUD: navy `#121833`, hard pixels, one glow colour at a time. Colours live in `Theme.swift`.
 
 ### 7.1 Panel (320 × 516 pt, always the same size)
 
@@ -247,7 +247,7 @@ Every control is a real `Button` with an accessibility label and a target at lea
 
 ### 7.2 Scene (`PanelScene.swift`, tested)
 
-- **Backdrop:** day from 07:00 to 19:00 local time, otherwise night. Updates at those times, on wake, when the panel opens, and when the clock or time zone changes. Crossfades over 2 s unless Reduce Motion is on.
+- **Backdrop** (`Design/Phase4/design-spec.md`): morning, afternoon, evening or night, at the hours in §5.8. Updates at those times, on wake, when the panel opens, and when the clock or time zone changes. `SceneTime` says whether the hour was reached on time; only then, with the panel open, does the new scene fade in over 600 ms. After waking or a clock change it switches at once, as it does with Reduce Motion or Low Power Mode.
 - **VOLT and the glow colour**, first match wins:
 
 | Pose | When | Glow |
@@ -262,7 +262,7 @@ The status label always gives the precise state.
 ### 7.3 Lettering and art
 
 - Silkscreen (SIL OFL) at 12 and 16 pt, 14 for status. On the main panel, numbers with `%` and `°` use our own glyphs in `PixelText.swift`.
-- `Resources/Art` holds the seven shipped images, scaled for Retina from `Design/`. Originals and mockups aren't shipped.
+- `Resources/Art` holds the nine shipped images: four backdrops, the lab and four poses. Originals and mockups aren't shipped.
 - Menu bar icon: an 18 × 18 pt template image with 0–4 bars, a bolt when charging and a lock when holding.
 - App icon: `Scripts/make-icons.sh`.
 
@@ -282,7 +282,7 @@ pixelcap/
 │   └── PixelCap/                # PixelCapApp, AppModel, PowerUILimiter, BatteryReader,
 │                                # Stores, Updater, Notifier, UI/
 ├── Resources/                   # Info.plist, Fonts/, Art/, OFL.txt
-├── Tests/                       # PixelCapCoreTests, PixelCapAppTests (stores, restore, updater, AppModel, events, motion, live read-only sensors, icon, screenshots)
+├── Tests/                       # PixelCapCoreTests, PixelCapAppTests (stores, restore, updater, AppModel, events, motion, scenes, live read-only sensors, icon, screenshots)
 ├── Scripts/                     # make-app.sh, make-icons.sh, draw-icon.swift, make-dmg.sh, make-update.sh, sign-update.swift, uninstall.sh
 └── .github/workflows/           # ci.yml, release.yml
 ```
@@ -303,7 +303,7 @@ Bundle ID `com.pixelcap.app`. Minimum macOS 26.4, where the charge limit first s
 | `Settings` | defaults; valid and invalid limits; corrupt and missing files; round trip |
 | `BatteryInfo` | complete, missing and malformed input |
 | `StatusLabel` | all five states and their boundaries |
-| `PanelScene` | both sides of 07:00 and 19:00, and each time of day; time zones, clock changes, every pose |
+| `PanelScene` | both sides of each time of day; on time, late, woken and clock-changed arrivals; time zones, clock changes, every pose |
 | `VoltEvent` | once per real change; repeated readings; small charges while holding; low battery bouncing around 20%; order, replacement and expiry |
 | `UsageFindings` | not enough history; ranking; medians around midnight; today left out; weeks, gaps and first weekday; heavy periods agree with the planner; clock changes |
 | `LearningProgress` | matches the planner day by day; milestones |
@@ -340,7 +340,7 @@ macOS may occasionally charge to 100% to recalibrate, and may drain down to a ne
 
 **Status 2026-12-14:** the code for M1 to M6 is written, builds, and passes its unit tests. CI is green on GitHub. v0.9.0 is released. Still open: the manual checklist (§9.2), and the v1.0.0 release.
 
-**Redesign, agreed 2026-12-14:** (1) interface motion, released in v0.7.0, (2) findings and learning pages, released in v0.8.0, (3) VOLT's reactions, released in v0.9.0, (4) four times of day. ChatGPT designs, Antigravity builds `UI/` on its own branch, Claude does the backend, review, merging and releases. Each phase is tested as a whole before release. Approved designs: `Design/Phase1/motion-spec.md`, `Design/Phase2/design-spec.md` with `copy.md`, and `Design/Phase3/design-spec.md`. The repo is public, so designs, tests and screenshots must use made-up usage, never the owner's history.
+**Redesign, agreed 2026-12-14:** (1) interface motion, released in v0.7.0, (2) findings and learning pages, released in v0.8.0, (3) VOLT's reactions, released in v0.9.0, (4) four times of day, built and not yet released. ChatGPT designs, Antigravity builds `UI/` on its own branch, Claude does the backend, review, merging and releases. Each phase is tested as a whole before release. Approved designs: `Design/Phase1/motion-spec.md`, `Design/Phase2/design-spec.md` with `copy.md`, `Design/Phase3/design-spec.md` and `Design/Phase4/design-spec.md`. The repo is public, so designs, tests and screenshots must use made-up usage, never the owner's history.
 
 | M | Deliverable | Done when |
 |---|---|---|
