@@ -235,6 +235,7 @@ final class PanelSession: ObservableObject {
     }
 
     @Published private(set) var meterPhase: MeterPhase = .settled
+    var pageSlide: (track: Motion.Track, enteringNerds: Bool)?
 
     func prepareForOpeningCapture() {
         meterPhase = .capturingOpen
@@ -247,15 +248,33 @@ final class PanelSession: ObservableObject {
     func setSettled() {
         meterPhase = .settled
     }
+
+    /// Visual X offset of the currently active page during a 02 slide, or 0 at rest.
+    func activePageOffsetX(at now: Date = .now) -> CGFloat {
+        guard let pageSlide else { return 0 }
+        let p = pageSlide.track.value(at: now)
+        if p == pageSlide.track.to { return 0 }
+        let slide = Motion.pageSlide(progress: p)
+        return pageSlide.enteringNerds ? slide.nerdsX : slide.mainX
+    }
 }
 
 private struct MeterPhaseKey: EnvironmentKey {
     static let defaultValue: PanelSession.MeterPhase = .settled
 }
 
+private struct PanelSessionKey: EnvironmentKey {
+    static let defaultValue: PanelSession? = nil
+}
+
 extension EnvironmentValues {
     var meterPhase: PanelSession.MeterPhase {
         get { self[MeterPhaseKey.self] }
         set { self[MeterPhaseKey.self] = newValue }
+    }
+
+    var panelSession: PanelSession? {
+        get { self[PanelSessionKey.self] }
+        set { self[PanelSessionKey.self] = newValue }
     }
 }
