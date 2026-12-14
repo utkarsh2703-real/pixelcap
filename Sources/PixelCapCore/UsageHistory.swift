@@ -113,12 +113,16 @@ public struct UsageCharts: Equatable, Sendable {
 
     public init(history: UsageHistory, now: Date, calendar: Calendar) {
         let recorded = Set(history.days)
+        // Only the days shown, so a damaged file can't keep this busy for long.
+        let today = calendar.startOfDay(for: now)
+        let first = calendar.date(byAdding: .day, value: 1 - Self.dayCount, to: today) ?? today
+        let last = calendar.date(byAdding: .day, value: 1, to: today) ?? now
         var drops: [String: Int] = [:]
         var unplugged: [String: Set<Int>] = [:]
         for session in history.sessions {
             drops[UsageHistory.dayKey(session.start, calendar), default: 0].raise(to: session.drop)
-            var time = session.start
-            while time < session.end {
+            var time = max(session.start, first)
+            while time < min(session.end, last) {
                 unplugged[UsageHistory.dayKey(time, calendar), default: []].insert(calendar.component(.hour, from: time))
                 guard let hour = calendar.dateInterval(of: .hour, for: time) else { break }
                 time = hour.end
