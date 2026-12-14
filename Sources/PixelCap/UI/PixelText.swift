@@ -6,17 +6,10 @@ struct PixelArt: View {
     var cell: CGFloat
 
     var body: some View {
-        Canvas { context, _ in
-            var path = Path()
-            for (y, row) in rows.enumerated() {
-                for (x, character) in row.enumerated() where character == "#" {
-                    path.addRect(CGRect(x: CGFloat(x) * cell, y: CGFloat(y) * cell, width: cell, height: cell))
-                }
-            }
-            context.fill(path, with: .foreground, style: FillStyle(antialiased: false))
-        }
-        .frame(width: CGFloat(rows.first?.count ?? 0) * cell, height: CGFloat(rows.count) * cell)
-        .accessibilityHidden(true)
+        PixelGridShape(rows: rows, cell: cell)
+            .fill(.foreground, style: FillStyle(antialiased: false))
+            .frame(width: CGFloat(rows.first?.count ?? 0) * cell, height: CGFloat(rows.count) * cell)
+            .accessibilityHidden(true)
     }
 }
 
