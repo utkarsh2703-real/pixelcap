@@ -13,7 +13,6 @@ final class PanelWindow: NSPanel {
     private let host: NSHostingView<AnyView>
     private var anchor = NSRect.zero
     private(set) var genie: GenieWindow?
-    private(set) var lastCapture: CGImage?
     private var reduceMotionObserver: NSObjectProtocol?
 
     nonisolated static var animates: Bool { !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
@@ -115,7 +114,6 @@ final class PanelWindow: NSPanel {
     /// Animates a picture of the panel; the panel itself is only on screen at rest.
     private func startGenie(opening: Bool, emptyMeter: Bool) -> Bool {
         guard let image = picture() else { return false }
-        lastCapture = image
         let genie = GenieWindow(image: image, panel: frame, anchor: anchor, opening: opening) { [weak self] in
             guard let self, let finished = self.genie else { return }
             self.genie = nil
@@ -178,5 +176,11 @@ private struct HostedPanel<Content: View>: View {
         content
             .environment(\.meterPhase, session.meterPhase)
             .environment(\.panelSession, session)
+            .transaction {
+                // The opening picture must show where things are, not where they were.
+                guard session.meterPhase == .capturingOpen else { return }
+                $0.animation = nil
+                $0.disablesAnimations = true
+            }
     }
 }

@@ -314,7 +314,7 @@ extension AppTests {
         let numberRect = CGRect(x: 20, y: 205, width: 120, height: 60)
 
         panel.show(below: icon, visible: visible, animated: true)
-        let openingCapture = try #require(panel.lastCapture)
+        let openingCapture = try #require(panel.genie?.picture)
         // Opening picture: empty meter, but white limit marker and charge number are visible.
         #expect(matchingPixels(in: openingCapture, rect: fillRect, target: cyan) == 0)
         #expect(matchingPixels(in: openingCapture, rect: markerRect, target: Theme.textRGB) > 20)
@@ -333,13 +333,48 @@ extension AppTests {
 
         // Closing captures the visible full meter; reopening mid-close preserves it without clearing.
         panel.hide(animated: true)
-        let closingCapture = try #require(panel.lastCapture)
+        let closingCapture = try #require(panel.genie?.picture)
         #expect(matchingPixels(in: closingCapture, rect: fillRect, target: cyan) > 500)
         panel.show(below: icon, visible: visible, animated: true)
         for _ in 0..<80 where panel.genie != nil { try await Task.sleep(for: .milliseconds(20)) }
         try await Task.sleep(for: .milliseconds(100))
         let reopenedCapture = try #require(panel.picture())
         #expect(matchingPixels(in: reopenedCapture, rect: fillRect, target: cyan) > 500)
+    }
+
+    /// The battery is read again as the panel opens, so it can change right then.
+    @Test(.enabled(if: motionDisplayAwake)) @MainActor func openingPictureIsUpToDate() async throws {
+        final class Box: ObservableObject {
+            @Published var state: PanelState
+            init(_ state: PanelState) { self.state = state }
+        }
+        struct DrivenPanel: View {
+            @ObservedObject var box: Box
+            var body: some View { PanelView(state: box.state) }
+        }
+        let box = Box(sampleMotionState(percent: 80, status: .holding, mode: .manual, limit: 80))
+        let panel = PanelWindow(rootView: DrivenPanel(box: box))
+        let visible = try #require(NSScreen.screens.first).visibleFrame
+        let icon = NSRect(x: visible.midX, y: visible.maxY, width: 22, height: 22)
+        defer { panel.hide(animated: false) }
+        panel.show(below: icon, visible: visible, animated: false)
+        try await Task.sleep(for: .milliseconds(100))
+        panel.hide(animated: false)
+        try await Task.sleep(for: .milliseconds(100))
+
+        box.state = sampleMotionState(percent: 60, status: .charging, mode: .auto, limit: 95)
+        panel.show(below: icon, visible: visible, animated: true)
+        let picture = try #require(panel.genie?.picture)
+        let button = CGRect(x: 30, y: 450, width: 260, height: 6)
+        #expect(matchingPixels(in: picture, rect: button, target: Glow(.charging).mainRGB) > 500)
+        #expect(matchingPixels(in: picture, rect: button, target: Glow(.holding).mainRGB) == 0)
+        let marker = { (limit: Int) in CGRect(x: Motion.limitPanelX(limit) - 2, y: 273, width: 4, height: 28) }
+        #expect(matchingPixels(in: picture, rect: marker(95), target: Theme.textRGB) > 50)
+        #expect(matchingPixels(in: picture, rect: marker(80), target: Theme.textRGB) == 0)
+        // AUTO's cell is tinted and MANUAL's isn't.
+        let underline = { (mode: Mode) in CGRect(x: Motion.modeBounds(mode).left + 2, y: 425, width: 80, height: 1) }
+        #expect(matchingPixels(in: picture, rect: underline(.auto), target: Glow(.charging).mainRGB) > 100)
+        #expect(matchingPixels(in: picture, rect: underline(.manual), target: Glow(.charging).mainRGB) == 0)
     }
 
     @Test(.enabled(if: motionDisplayAwake)) @MainActor func cancelledOpeningNeverStartsFillAndStopsGenie() async throws {

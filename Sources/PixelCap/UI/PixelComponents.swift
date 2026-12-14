@@ -59,6 +59,11 @@ private struct FeedbackHost<Rendered: View>: View {
             hoverWeight = 0
             pressWeight = 0
         }
+        // A hidden window may never hear that the pointer left.
+        .onReceive(NotificationCenter.default.publisher(for: PanelWindow.didHide)) { _ in
+            hoverWeight = 0
+            pressWeight = 0
+        }
         .onChange(of: reduceMotion) { _, reduced in
             guard reduced else { return }
             hoverWeight = hoverWeight > 0 ? 1 : 0
@@ -210,84 +215,95 @@ struct BatteryMeter: View {
         .accessibilityValue(percent.map { "\($0)%" } ?? "unknown")
     }
 
-    fileprivate static func segmentPath(width: CGFloat, bar: CGRect) -> Path {
-        var segments = Path()
-        for index in 0..<20 {
-            let (left, right) = Motion.meterSegment(index: index, width: width)
-            segments.addRect(CGRect(x: left, y: bar.minY, width: right - left, height: bar.height))
+}
+
+// Shapes rather than Canvas: macOS sets aside tens of megabytes to animate one.
+
+/// The segments, cut to the part between `from` and `to`.
+private struct MeterSegments: Shape {
+    var from: CGFloat = 0
+    var to: CGFloat
+    var y: CGFloat = 5
+    var height: CGFloat = 18
+
+    var animatableData: AnimatablePair<CGFloat, CGFloat> {
+        get { AnimatablePair(from, to) }
+        set { (from, to) = (newValue.first, newValue.second) }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        let start = Motion.snap(from), end = Motion.snap(to)
+        return Path { path in
+            for index in 0..<20 {
+                let segment = Motion.meterSegment(index: index, width: rect.width)
+                let left = max(segment.left, start), right = min(segment.right, end)
+                if left < right { path.addRect(CGRect(x: left, y: y, width: right - left, height: height)) }
+            }
         }
-        return segments
     }
 }
 
-private struct MeterTrackLayer: View, Animatable {
+private struct MeterTrackLayer: View {
     var capX: CGFloat
 
-    var animatableData: CGFloat {
-        get { capX }
-        set { capX = newValue }
-    }
-
-    var body: some View {
-        Canvas { context, size in
-            let bar = CGRect(x: 0, y: 5, width: size.width, height: 18)
-            context.clip(to: BatteryMeter.segmentPath(width: size.width, bar: bar))
-            context.fill(Path(bar), with: .color(Theme.track))
-            let snappedCap = Motion.snap(capX)
-            if snappedCap < size.width {
-                context.drawLayer { layer in
-                    layer.clip(to: Path(CGRect(x: snappedCap, y: bar.minY, width: size.width - snappedCap, height: bar.height)))
-                    var stripes = Path()
-                    // Anchored at local x = 0 (panel x = 20) so the hatch never slides as the cap moves.
-                    for x in stride(from: CGFloat(-20), to: size.width + 20, by: 7) {
-                        stripes.move(to: CGPoint(x: x, y: bar.maxY))
-                        stripes.addLine(to: CGPoint(x: x + bar.height, y: bar.minY))
-                    }
-                    layer.stroke(stripes, with: .color(Theme.stripe), lineWidth: 2)
+    /// Fixed in place, so the stripes don't slide as the limit moves.
+    private struct Stripes: Shape {
+        func path(in rect: CGRect) -> Path {
+            Path { path in
+                for x in stride(from: CGFloat(-20), to: rect.width + 20, by: 7) {
+                    path.move(to: CGPoint(x: x, y: 23))
+                    path.addLine(to: CGPoint(x: x + 18, y: 5))
                 }
             }
         }
-        .allowsHitTesting(false)
-    }
-}
-
-private struct MeterFillLayer: View, Animatable {
-    var fillWidth: CGFloat
-    var glow: Glow
-
-    var animatableData: CGFloat {
-        get { fillWidth }
-        set { fillWidth = newValue }
     }
 
     var body: some View {
-        Canvas { context, size in
-            let charge = max(0, Motion.snap(fillWidth))
-            guard charge > 0 else { return }
-            let bar = CGRect(x: 0, y: 5, width: size.width, height: 18)
-            context.clip(to: BatteryMeter.segmentPath(width: size.width, bar: bar))
-            context.fill(Path(CGRect(x: 0, y: bar.minY, width: charge, height: bar.height)), with: .color(glow.main))
-            context.fill(Path(CGRect(x: 0, y: bar.maxY - 3, width: charge, height: 3)), with: .color(glow.shade))
+        ZStack {
+            MeterSegments(to: 1000).fill(Theme.track)
+            Stripes().stroke(Theme.stripe, lineWidth: 2)
+                .clipShape(MeterSegments(from: capX, to: 1000))
         }
         .allowsHitTesting(false)
     }
 }
 
-private struct MeterMarkerLayer: View, Animatable {
+private struct MeterFillLayer: View {
+    var fillWidth: CGFloat
+    var glow: Glow
+
+    var body: some View {
+        ZStack {
+            MeterSegments(to: fillWidth).fill(glow.main)
+            MeterSegments(to: fillWidth, y: 20, height: 3).fill(glow.shade)
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+private struct MeterMarkerLayer: View {
     var capX: CGFloat
 
-    var animatableData: CGFloat {
-        get { capX }
-        set { capX = newValue }
+    private struct Line: Shape {
+        var x: CGFloat
+        var width: CGFloat
+
+        var animatableData: CGFloat {
+            get { x }
+            set { x = newValue }
+        }
+
+        func path(in rect: CGRect) -> Path {
+            let centre = Motion.snap(x)
+            guard centre < rect.width else { return Path() }
+            return Path(CGRect(x: centre - width / 2, y: 0, width: width, height: rect.height).intersection(rect))
+        }
     }
 
     var body: some View {
-        Canvas { context, size in
-            let snappedCap = Motion.snap(capX)
-            guard snappedCap < size.width else { return }
-            context.clip(to: Path(CGRect(origin: .zero, size: size)))
-            context.fill(Path(CGRect(x: snappedCap - 4, y: 0, width: 8, height: size.height)), with: .color(Theme.bg))
-            context.fill(Path(CGRect(x: snappedCap - 2, y: 0, width: 4, height: size.height)), with: .color(Theme.text))
+        ZStack {
+            Line(x: capX, width: 8).fill(Theme.bg)
+            Line(x: capX, width: 4).fill(Theme.text)
         }
         .allowsHitTesting(false)
     }
@@ -361,23 +377,31 @@ struct PixelTabs<Item: Hashable>: View {
     }
 }
 
-private struct TabSelectionIndicator: View, Animatable {
+private struct TabSelectionIndicator: View {
     var left: CGFloat
     var right: CGFloat
     var glow: Glow
 
-    var animatableData: AnimatablePair<CGFloat, CGFloat> {
-        get { AnimatablePair(left, right) }
-        set { (left, right) = (newValue.first, newValue.second) }
+    private struct Cell: Shape {
+        var left: CGFloat
+        var right: CGFloat
+        var height: CGFloat?
+
+        var animatableData: AnimatablePair<CGFloat, CGFloat> {
+            get { AnimatablePair(left, right) }
+            set { (left, right) = (newValue.first, newValue.second) }
+        }
+
+        func path(in rect: CGRect) -> Path {
+            let x = Motion.snap(left), height = height ?? rect.height
+            return Path(CGRect(x: x, y: rect.height - height, width: max(0, Motion.snap(right) - x), height: height))
+        }
     }
 
     var body: some View {
-        Canvas { context, size in
-            let x0 = Motion.snap(left)
-            let x1 = Motion.snap(right)
-            let width = max(0, x1 - x0)
-            context.fill(Path(CGRect(x: x0, y: 0, width: width, height: size.height)), with: .color(glow.main.opacity(0.22)))
-            context.fill(Path(CGRect(x: x0, y: size.height - 3, width: width, height: 3)), with: .color(glow.main))
+        ZStack {
+            Cell(left: left, right: right).fill(glow.main.opacity(0.22))
+            Cell(left: left, right: right, height: 3).fill(glow.main)
         }
         .allowsHitTesting(false)
     }
@@ -513,12 +537,9 @@ private struct ToggleSwitch: View, Animatable {
     }
 
     var body: some View {
-        Canvas { context, size in
-            let p = min(max(progress, 0), 1)
-            let x = Motion.snap(18 * p)
-            let thumb = Motion.RGB.mix(Theme.textMutedRGB, glow.mainRGB, t: p)
-            context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Theme.track))
-            context.fill(Path(CGRect(x: x, y: 0, width: 14, height: size.height)), with: .color(thumb))
+        ZStack(alignment: .leading) {
+            Theme.track
+            Motion.RGB.mix(Theme.textMutedRGB, glow.mainRGB, t: progress).frame(width: 14).offset(x: Motion.snap(18 * progress))
         }
         .frame(width: 32, height: 14)
     }

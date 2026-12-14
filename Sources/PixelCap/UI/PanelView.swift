@@ -204,7 +204,8 @@ struct PanelView: View {
         glowTarget = newPose
         glowTask?.cancel()
         let destination = Glow(newPose)
-        if reduceMotion || displayedGlow == destination {
+        let hidden = session?.window?.isOpen == false || session?.meterPhase == .capturingOpen
+        if reduceMotion || hidden || displayedGlow == destination {
             displayedGlow = destination
             glowTask = nil
             return
