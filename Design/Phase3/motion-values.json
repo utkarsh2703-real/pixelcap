@@ -1,0 +1,2702 @@
+{
+  "shared": {
+    "panelPt": [
+      320,
+      516
+    ],
+    "pixelsPerPt": 2,
+    "palette": {
+      "background": "#121833",
+      "well": "#0B1128",
+      "track": "#283455",
+      "stripe": "#415179",
+      "line": "#334265",
+      "ink": "#091633",
+      "text": "#F4F6FF",
+      "muted": "#ABB9DC",
+      "cyan": [
+        "#46F4FF",
+        "#13B7D2"
+      ],
+      "lime": [
+        "#A6F21A",
+        "#6CB300"
+      ],
+      "orange": [
+        "#FFB01F",
+        "#D97A00"
+      ],
+      "red": [
+        "#FF4655",
+        "#B81E33"
+      ]
+    },
+    "scenePt": [
+      0,
+      44,
+      320,
+      152
+    ],
+    "protectedBannerPt": [
+      0,
+      164,
+      320,
+      32
+    ],
+    "eurekaBottomMaxPt": 162,
+    "spritePt": [
+      85.5,
+      42,
+      149,
+      149
+    ],
+    "minInsetPt": 1,
+    "alphaCutoffForQA": 5,
+    "poseOrder": [
+      "holding",
+      "charging",
+      "low",
+      "hot"
+    ],
+    "glow": [
+      "#46F4FF",
+      "#A6F21A",
+      "#FF4655",
+      "#FFB01F"
+    ],
+    "outlineHex": "#091633",
+    "outlinePt": 1.5,
+    "glintOutlinePt": 1,
+    "helmetCentersLocalPx": [
+      [
+        155,
+        94
+      ],
+      [
+        142,
+        101
+      ],
+      [
+        149,
+        134
+      ],
+      [
+        154,
+        93
+      ]
+    ],
+    "helmetBoxesPanelPt": [
+      [
+        160.5,
+        86.5,
+        5,
+        5
+      ],
+      [
+        154,
+        90,
+        5,
+        5
+      ],
+      [
+        157.5,
+        106.5,
+        5,
+        5
+      ],
+      [
+        160,
+        86,
+        5,
+        5
+      ]
+    ],
+    "grids": {
+      "star": [
+        "....#....",
+        "....#....",
+        "...###...",
+        "..#####..",
+        "#########",
+        "..#####..",
+        "...###...",
+        "....#....",
+        "....#...."
+      ],
+      "twinkle": [
+        "..#..",
+        "..#..",
+        "#####",
+        "..#..",
+        "..#.."
+      ],
+      "chevron": [
+        "...##...",
+        "..####..",
+        ".##..##.",
+        "##....##"
+      ],
+      "bolt": [
+        "....###",
+        "...###.",
+        "..###..",
+        ".###...",
+        "#######",
+        "...###.",
+        "..###..",
+        ".###...",
+        ".##....",
+        ".#....."
+      ],
+      "spark": [
+        "#.....#",
+        ".##..#.",
+        "..#....",
+        "....##.",
+        ".##..#.",
+        ".#....#"
+      ],
+      "glint": [
+        "..#..",
+        "..#..",
+        "#####",
+        "..#..",
+        "..#.."
+      ]
+    },
+    "landingDelayMs": 240,
+    "rankOrder": [
+      [
+        "batteryLow"
+      ],
+      [
+        "updated"
+      ],
+      [
+        "learned"
+      ],
+      [
+        "topUpCompleted"
+      ],
+      [
+        "limitReached"
+      ],
+      [
+        "topUpStarted",
+        "topUpCancelled"
+      ],
+      [
+        "chargerConnected",
+        "chargerDisconnected"
+      ],
+      [
+        "limitApplied"
+      ]
+    ],
+    "silent": [
+      "topUpCancelled",
+      "chargerDisconnected",
+      "limitApplied"
+    ],
+    "maxDurationMs": 1200,
+    "flashLimitPerSecond": 3,
+    "phase2BannerMs": [
+      160,
+      3000,
+      120
+    ],
+    "fixtureHealth": 96,
+    "fixtureCycles": 127,
+    "fixtureTemperatureC": [
+      29.5,
+      32.5,
+      28.5,
+      41.5
+    ],
+    "extraBoards": [
+      {
+        "id": "07",
+        "storyboard": "storyboards/08-connection-swap.png",
+        "samplesMs": [
+          0,
+          50,
+          100,
+          120,
+          160,
+          230,
+          300
+        ],
+        "swapMs": 120,
+        "poses": [
+          "holding",
+          "charging"
+        ],
+        "frames": [
+          {
+            "ms": 0,
+            "pose": "holding",
+            "dx": 0,
+            "dy": 0,
+            "effects": []
+          },
+          {
+            "ms": 50,
+            "pose": "holding",
+            "dx": 0,
+            "dy": 0,
+            "effects": [
+              {
+                "index": 0,
+                "x": 70,
+                "y": 116,
+                "outline": 1.5
+              }
+            ]
+          },
+          {
+            "ms": 100,
+            "pose": "holding",
+            "dx": 0,
+            "dy": 0,
+            "effects": [
+              {
+                "index": 0,
+                "x": 70,
+                "y": 110.5,
+                "outline": 1.5
+              }
+            ]
+          },
+          {
+            "ms": 120,
+            "pose": "charging",
+            "dx": 0,
+            "dy": 0,
+            "effects": [
+              {
+                "index": 0,
+                "x": 70,
+                "y": 108.5,
+                "outline": 1.5
+              }
+            ]
+          },
+          {
+            "ms": 160,
+            "pose": "charging",
+            "dx": 0,
+            "dy": 0,
+            "effects": [
+              {
+                "index": 0,
+                "x": 70,
+                "y": 104,
+                "outline": 1.5
+              }
+            ]
+          },
+          {
+            "ms": 230,
+            "pose": "charging",
+            "dx": 0,
+            "dy": 0,
+            "effects": [
+              {
+                "index": 0,
+                "x": 70,
+                "y": 100.5,
+                "outline": 1.5
+              }
+            ]
+          },
+          {
+            "ms": 300,
+            "pose": "charging",
+            "dx": 0,
+            "dy": 0,
+            "effects": []
+          }
+        ]
+      },
+      {
+        "id": "03",
+        "storyboard": "storyboards/09-eureka-charging.png",
+        "samplesMs": [
+          0,
+          120,
+          240,
+          320,
+          480,
+          640,
+          800
+        ],
+        "pose": "charging",
+        "charge": 62,
+        "cap": 95,
+        "frames": [
+          {
+            "ms": 0,
+            "pose": "charging",
+            "dx": 0,
+            "dy": 0,
+            "effects": []
+          },
+          {
+            "ms": 120,
+            "pose": "charging",
+            "dx": 0,
+            "dy": 1,
+            "effects": [
+              {
+                "index": 0,
+                "x": 238,
+                "y": 95,
+                "outline": 1.5
+              }
+            ]
+          },
+          {
+            "ms": 240,
+            "pose": "charging",
+            "dx": 0,
+            "dy": 2,
+            "effects": [
+              {
+                "index": 0,
+                "x": 240,
+                "y": 84,
+                "outline": 1.5
+              },
+              {
+                "index": 1,
+                "x": 260,
+                "y": 94,
+                "outline": 1.5
+              }
+            ]
+          },
+          {
+            "ms": 320,
+            "pose": "charging",
+            "dx": 0,
+            "dy": 2.5,
+            "effects": [
+              {
+                "index": 0,
+                "x": 241,
+                "y": 77,
+                "outline": 1.5
+              },
+              {
+                "index": 1,
+                "x": 263,
+                "y": 89,
+                "outline": 1.5
+              }
+            ]
+          },
+          {
+            "ms": 480,
+            "pose": "charging",
+            "dx": 0,
+            "dy": 2,
+            "effects": [
+              {
+                "index": 0,
+                "x": 242.5,
+                "y": 75,
+                "outline": 1.5
+              },
+              {
+                "index": 1,
+                "x": 265,
+                "y": 86.5,
+                "outline": 1.5
+              }
+            ]
+          },
+          {
+            "ms": 640,
+            "pose": "charging",
+            "dx": 0,
+            "dy": 1,
+            "effects": []
+          },
+          {
+            "ms": 800,
+            "pose": "charging",
+            "dx": 0,
+            "dy": 0,
+            "effects": []
+          }
+        ]
+      }
+    ],
+    "alphaBoundsLocalPx": [
+      [
+        15,
+        53,
+        253,
+        285
+      ],
+      [
+        9,
+        7,
+        282,
+        285
+      ],
+      [
+        8,
+        77,
+        268,
+        285
+      ],
+      [
+        4,
+        18,
+        270,
+        285
+      ]
+    ],
+    "rules": "## Coordinates and drawing order\n\nThe 320 × 516 pt panel has origin at top left. Right and down are positive. All positions below are panel points unless explicitly marked px. Clip to the existing scene [0,320) × [44,196). Keep the 149 × 149 pt transparent sprite at (85.5,42) plus the current offset. This places its artboard bottom at y 191. Preserve 298 × 298 source pixels and original alpha. Never centre on the alpha bounds. No stretching, rotation, scale change, or substitute pose.\n\nDraw backdrop, live pose, effects, then the existing banner layer. Keep all Phase 3 decoration out of input and accessibility routing. Keep numbers, labels, controls and menu bar untouched. All effects are opaque during the specified half-open interval and absent otherwise. Use the current pose's one solid accent at each frame, including on the exact swap frame. No additional white highlights, fades, blur, audio or flashing cycles.\n\nUse straight-line interpolation between adjacent elapsed-time keys, cubic-bezier(0,0,1,1). Snap final edges to the nearest 0.5 pt, ties toward positive infinity. Keys with identical values are holds. Use elapsed time and skip missed samples. Do not advance a frame counter, loop, or wake the app while idle. Sprite rows list absolute offsets from rest, never cumulative deltas. Draw the grid at the specified point before adding its outside outline. Effects other than the glint stay in panel coordinates.\n\n## Dispatch and visibility\n\n1. Use the existing single destructive takeEvent consumer. Never read the queue while hidden. On an animated opening, start the one-shot gate from the actual Genie landing, when the live panel replaces the snapshot. Wait 240 ms for the meter reveal. Do not use a timer from the icon click. A reversed or cancelled opening invalidates the gate. A panel already open and settled has 0 ms additional delay. If motion is suppressed, the functional banner can display as soon as the main panel is ready.\n2. Require the visible main page, closed menu and no error. At the first eligible gate drain to nil synchronously, with one consumer and a reentrancy guard. Skip silent events without spending the opening allowance. Select only the first eligible reaction. Discard all other pending reactions. Preserve every learned banner in delivery order. Never treat notifications caused by the drain itself as new events.\n3. For genuinely new arrivals while settled, use the same ranked drain per delivery batch. If idle, the first eligible new event starts immediately. Do not replay old items. While a reaction runs, ignore equal or lower priority. A higher-priority eligible event cuts directly to its own 0 ms frame and cancels all old tracks. Silent events never interrupt. No wait for a closing animation. Do not cap fresh events to one per opening.\n4. Every learned item still goes through Phase 2's banner queue. An opening-backlog milestone gets Eureka only if it won that opening's reaction. A fresh learned event while idle can earn its own Eureka. If it outranks an active reaction, it replaces it when its banner can start. A learned item ignored during a higher or equal rank reaction keeps its banner only. If a previous banner occupies the slot, serialize banners and drop any blocked extra Eureka. Never start a star late on a banner already showing. Preserve waiting banners until the slot is available. Only one visible banner at a time. Keep pending banners across panel closes within the run. Do not replay a banner that was visible.\n5. On Eureka, start both clocks in the same presentation. The existing Phase 2 layer occupies x 0, y 164, w 320, h 32. It enters over 160 ms, holds 3000 ms and leaves over 120 ms independently of the 800 ms reaction. Do not extend the reaction or change the established banner animation. An error immediately wins the slot. Other control and status behaviour remains unchanged.\n6. On panel close, menu open, leaving main or error, clear all reaction shapes and translations synchronously. Cancel any pending visual start for the interrupted reaction. Snap to the live pose. Never resume interrupted playback. Preserve unseen milestones. If events arrive during a temporarily blocked page, defer taking until eligible and let the backend expire stale events.\n7. Reduce Motion or Low Power Mode removes all decorative playback immediately, including still effects. Keep Phase 2's message static for its existing 3000 ms. Consume the reaction opportunity and never catch up on mode exit. No new timers beyond one-shot presentation scheduling.\n\n### Priority, highest first\n\n| Rank | Events | Result |\n|---|---|---|\n| 0 | batteryLow | 01 |\n| 1 | updated | 02 |\n| 2 | learned | 03 plus existing banner |\n| 3 | topUpCompleted | 04 |\n| 4 | limitReached | 05 |\n| 5 | topUpStarted / topUpCancelled | 06 / silent |\n| 6 | chargerConnected / chargerDisconnected | 07 / silent |\n| 7 | limitApplied including OFF | silent |\n\nCancellation already changes the button and meter. Disconnection has a live status and pose. Confirming a limit is routine feedback. Those three events add no visual track. Use backend eligibility and expiry exactly as delivered. Do not infer a time of occurrence from the panel's current reading.\n\n## Pose changes and footing\n\nFirst update the live sprite. Entering hot immediately ends any running decoration. Entering low ends it unless the current track is 01. Otherwise evaluate the new pose's row at the same elapsed millisecond, recolour every effect and relocate the helmet glint in the same presentation. Never restart or crossfade sprites. If a new higher-priority event also arrives, apply the pose change to the old reaction first, then evaluate the new event. These cancellation rules apply to changes into a warning pose. All four registrations are defined for reactions starting in an already stable pose.\n\nCharging never translates up. Its raised bolt has 1.5 pt of visible headroom at rest. Victory uses a 3 pt downward beat on charging at 360 ms in place of the 6 pt hop. Eureka uses 2.5 pt down at 320 ms instead of 3 pt up. Keep the feet and body on the same rigid layer. A dip is a small grounded stance accent, without limb distortion or a moving rooftop. Power struggle travels only 1 pt either side of centre. The lowest point is sampled in every storyboard. The banner intentionally masks the feet during Eureka only where Phase 2 already does so.\n\n## Reading the boards\n\nEach image contains the full 640 × 304 px scene at 2×, with timestamps and displacement labels outside the crop. Day and night peak panels are 640 × 1032 px. All demo values are synthetic. E1, E2 and later labels are local effect indices, ordered as in the JSON. Numeric tables below and storyboard frames share the same evaluated timeline.\n",
+    "validation": {
+      "frames": 18348,
+      "minTop": 1,
+      "minBottom": 8.5,
+      "closestSide": 1,
+      "glintAlpha": 252,
+      "highestEurekaBottom": 114.5,
+      "outlineContrast": [
+        13.32,
+        13.06,
+        5.33,
+        9.78
+      ],
+      "sunSample": "fdf69c",
+      "sunContrast": 16.04
+    },
+    "storyboardFramePx": [
+      640,
+      304
+    ],
+    "swapRules": "Replace the sprite track, colour and helmet registration at unchanged elapsed ms. Entering hot cancels all. Entering low cancels all except 01.",
+    "silentReasons": [
+      "The button and meter confirm cancellation.",
+      "The normal pose and status report the disconnect.",
+      "A confirmed policy write needs no extra animation."
+    ]
+  },
+  "01": {
+    "name": "Power struggle",
+    "trigger": "batteryLow",
+    "why": "A short loss of balance reads as low energy, even after a delayed opening. No percentage is asserted.",
+    "storyboard": "storyboards/01-power-struggle.png",
+    "screens": [
+      "screens/01-power-struggle-day.png",
+      "screens/01-power-struggle-night.png"
+    ],
+    "durationsMs": {
+      "total": 720
+    },
+    "delayMs": 0,
+    "curve": "Linear between keys. Snap to 0.5 pt after interpolation. Visibility is a hard step.",
+    "motion": "Sprite keys [ms, dx, dy] in panel points. Effect keys [ms, x, y] locate the grid top left in panel points before outline. Glint keys are offsets from the translated helmet box. Visible on [fromMs, untilMs). Hold the last key until removed.",
+    "interrupt": "Apply shared priority, pose and visibility rules. Never replay the displaced timeline.",
+    "reduceMotion": "No reaction. Preserve functional UI and the stationary milestone banner.",
+    "lowPowerMode": "Same as Reduce Motion.",
+    "peakMs": 220,
+    "samplesMs": [
+      0,
+      120,
+      220,
+      300,
+      380,
+      460,
+      580,
+      720
+    ],
+    "example": {
+      "pose": "low",
+      "charge": 17,
+      "cap": null,
+      "mode": "OFF"
+    },
+    "spriteKeys": {
+      "holding": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          120,
+          0,
+          2
+        ],
+        [
+          220,
+          -1,
+          3
+        ],
+        [
+          300,
+          1,
+          3
+        ],
+        [
+          380,
+          -1,
+          2.5
+        ],
+        [
+          460,
+          1,
+          2
+        ],
+        [
+          580,
+          0,
+          1
+        ],
+        [
+          720,
+          0,
+          0
+        ]
+      ],
+      "charging": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          120,
+          0,
+          1
+        ],
+        [
+          220,
+          -1,
+          2
+        ],
+        [
+          300,
+          1,
+          2
+        ],
+        [
+          380,
+          -1,
+          1.5
+        ],
+        [
+          460,
+          1,
+          1
+        ],
+        [
+          580,
+          0,
+          0.5
+        ],
+        [
+          720,
+          0,
+          0
+        ]
+      ],
+      "low": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          120,
+          0,
+          2
+        ],
+        [
+          220,
+          -1,
+          3
+        ],
+        [
+          300,
+          1,
+          3
+        ],
+        [
+          380,
+          -1,
+          2.5
+        ],
+        [
+          460,
+          1,
+          2
+        ],
+        [
+          580,
+          0,
+          1
+        ],
+        [
+          720,
+          0,
+          0
+        ]
+      ],
+      "hot": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          120,
+          0,
+          2
+        ],
+        [
+          220,
+          -1,
+          3
+        ],
+        [
+          300,
+          1,
+          3
+        ],
+        [
+          380,
+          -1,
+          2.5
+        ],
+        [
+          460,
+          1,
+          2
+        ],
+        [
+          580,
+          0,
+          1
+        ],
+        [
+          720,
+          0,
+          0
+        ]
+      ]
+    },
+    "effects": [
+      {
+        "shape": "spark",
+        "cellPt": 2,
+        "sizePt": [
+          14,
+          12
+        ],
+        "fromMs": 120,
+        "untilMs": 460,
+        "keys": [
+          [
+            120,
+            69,
+            122
+          ],
+          [
+            220,
+            64,
+            118
+          ],
+          [
+            460,
+            57,
+            125
+          ]
+        ]
+      },
+      {
+        "shape": "spark",
+        "cellPt": 1.5,
+        "sizePt": [
+          10.5,
+          9
+        ],
+        "fromMs": 200,
+        "untilMs": 580,
+        "keys": [
+          [
+            200,
+            240,
+            109
+          ],
+          [
+            300,
+            244,
+            106
+          ],
+          [
+            580,
+            251,
+            116
+          ]
+        ]
+      }
+    ],
+    "frames": [
+      {
+        "ms": 0,
+        "pose": "low",
+        "dx": 0,
+        "dy": 0,
+        "effects": []
+      },
+      {
+        "ms": 120,
+        "pose": "low",
+        "dx": 0,
+        "dy": 2,
+        "effects": [
+          {
+            "index": 0,
+            "x": 69,
+            "y": 122,
+            "outline": 1.5
+          }
+        ]
+      },
+      {
+        "ms": 220,
+        "pose": "low",
+        "dx": -1,
+        "dy": 3,
+        "effects": [
+          {
+            "index": 0,
+            "x": 64,
+            "y": 118,
+            "outline": 1.5
+          },
+          {
+            "index": 1,
+            "x": 241,
+            "y": 108.5,
+            "outline": 1.5
+          }
+        ]
+      },
+      {
+        "ms": 300,
+        "pose": "low",
+        "dx": 1,
+        "dy": 3,
+        "effects": [
+          {
+            "index": 0,
+            "x": 61.5,
+            "y": 120.5,
+            "outline": 1.5
+          },
+          {
+            "index": 1,
+            "x": 244,
+            "y": 106,
+            "outline": 1.5
+          }
+        ]
+      },
+      {
+        "ms": 380,
+        "pose": "low",
+        "dx": -1,
+        "dy": 2.5,
+        "effects": [
+          {
+            "index": 0,
+            "x": 59.5,
+            "y": 122.5,
+            "outline": 1.5
+          },
+          {
+            "index": 1,
+            "x": 246,
+            "y": 109,
+            "outline": 1.5
+          }
+        ]
+      },
+      {
+        "ms": 460,
+        "pose": "low",
+        "dx": 1,
+        "dy": 2,
+        "effects": [
+          {
+            "index": 1,
+            "x": 248,
+            "y": 111.5,
+            "outline": 1.5
+          }
+        ]
+      },
+      {
+        "ms": 580,
+        "pose": "low",
+        "dx": 0,
+        "dy": 1,
+        "effects": []
+      },
+      {
+        "ms": 720,
+        "pose": "low",
+        "dx": 0,
+        "dy": 0,
+        "effects": []
+      }
+    ]
+  },
+  "02": {
+    "name": "System upgrade",
+    "trigger": "updated",
+    "why": "Three rising chevrons and a fixed helmet gleam mark an installed update without claiming a download is in progress.",
+    "storyboard": "storyboards/02-system-upgrade.png",
+    "screens": [
+      "screens/02-system-upgrade-day.png",
+      "screens/02-system-upgrade-night.png"
+    ],
+    "durationsMs": {
+      "total": 900
+    },
+    "delayMs": 0,
+    "curve": "Linear between keys. Snap to 0.5 pt after interpolation. Visibility is a hard step.",
+    "motion": "Sprite keys [ms, dx, dy] in panel points. Effect keys [ms, x, y] locate the grid top left in panel points before outline. Glint keys are offsets from the translated helmet box. Visible on [fromMs, untilMs). Hold the last key until removed.",
+    "interrupt": "Apply shared priority, pose and visibility rules. Never replay the displaced timeline.",
+    "reduceMotion": "No reaction. Preserve functional UI and the stationary milestone banner.",
+    "lowPowerMode": "Same as Reduce Motion.",
+    "peakMs": 560,
+    "samplesMs": [
+      0,
+      140,
+      280,
+      420,
+      560,
+      700,
+      900
+    ],
+    "example": {
+      "pose": "holding",
+      "charge": 85,
+      "cap": 85,
+      "mode": "MANUAL"
+    },
+    "spriteKeys": {
+      "holding": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          900,
+          0,
+          0
+        ]
+      ],
+      "charging": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          900,
+          0,
+          0
+        ]
+      ],
+      "low": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          900,
+          0,
+          0
+        ]
+      ],
+      "hot": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          900,
+          0,
+          0
+        ]
+      ]
+    },
+    "effects": [
+      {
+        "shape": "chevron",
+        "cellPt": 2,
+        "sizePt": [
+          16,
+          8
+        ],
+        "fromMs": 140,
+        "untilMs": 780,
+        "keys": [
+          [
+            140,
+            63,
+            94
+          ],
+          [
+            560,
+            63,
+            68
+          ],
+          [
+            780,
+            63,
+            61
+          ]
+        ]
+      },
+      {
+        "shape": "chevron",
+        "cellPt": 2,
+        "sizePt": [
+          16,
+          8
+        ],
+        "fromMs": 140,
+        "untilMs": 780,
+        "keys": [
+          [
+            140,
+            63,
+            107
+          ],
+          [
+            560,
+            63,
+            81
+          ],
+          [
+            780,
+            63,
+            74
+          ]
+        ]
+      },
+      {
+        "shape": "chevron",
+        "cellPt": 2,
+        "sizePt": [
+          16,
+          8
+        ],
+        "fromMs": 140,
+        "untilMs": 780,
+        "keys": [
+          [
+            140,
+            63,
+            120
+          ],
+          [
+            560,
+            63,
+            94
+          ],
+          [
+            780,
+            63,
+            87
+          ]
+        ]
+      },
+      {
+        "shape": "glint",
+        "cellPt": 1,
+        "sizePt": [
+          5,
+          5
+        ],
+        "fromMs": 480,
+        "untilMs": 740,
+        "keys": [
+          [
+            480,
+            0,
+            0
+          ]
+        ]
+      }
+    ],
+    "frames": [
+      {
+        "ms": 0,
+        "pose": "holding",
+        "dx": 0,
+        "dy": 0,
+        "effects": []
+      },
+      {
+        "ms": 140,
+        "pose": "holding",
+        "dx": 0,
+        "dy": 0,
+        "effects": [
+          {
+            "index": 0,
+            "x": 63,
+            "y": 94,
+            "outline": 1.5
+          },
+          {
+            "index": 1,
+            "x": 63,
+            "y": 107,
+            "outline": 1.5
+          },
+          {
+            "index": 2,
+            "x": 63,
+            "y": 120,
+            "outline": 1.5
+          }
+        ]
+      },
+      {
+        "ms": 280,
+        "pose": "holding",
+        "dx": 0,
+        "dy": 0,
+        "effects": [
+          {
+            "index": 0,
+            "x": 63,
+            "y": 85.5,
+            "outline": 1.5
+          },
+          {
+            "index": 1,
+            "x": 63,
+            "y": 98.5,
+            "outline": 1.5
+          },
+          {
+            "index": 2,
+            "x": 63,
+            "y": 111.5,
+            "outline": 1.5
+          }
+        ]
+      },
+      {
+        "ms": 420,
+        "pose": "holding",
+        "dx": 0,
+        "dy": 0,
+        "effects": [
+          {
+            "index": 0,
+            "x": 63,
+            "y": 76.5,
+            "outline": 1.5
+          },
+          {
+            "index": 1,
+            "x": 63,
+            "y": 89.5,
+            "outline": 1.5
+          },
+          {
+            "index": 2,
+            "x": 63,
+            "y": 102.5,
+            "outline": 1.5
+          }
+        ]
+      },
+      {
+        "ms": 560,
+        "pose": "holding",
+        "dx": 0,
+        "dy": 0,
+        "effects": [
+          {
+            "index": 0,
+            "x": 63,
+            "y": 68,
+            "outline": 1.5
+          },
+          {
+            "index": 1,
+            "x": 63,
+            "y": 81,
+            "outline": 1.5
+          },
+          {
+            "index": 2,
+            "x": 63,
+            "y": 94,
+            "outline": 1.5
+          },
+          {
+            "index": 3,
+            "x": 160.5,
+            "y": 86.5,
+            "outline": 1
+          }
+        ]
+      },
+      {
+        "ms": 700,
+        "pose": "holding",
+        "dx": 0,
+        "dy": 0,
+        "effects": [
+          {
+            "index": 0,
+            "x": 63,
+            "y": 63.5,
+            "outline": 1.5
+          },
+          {
+            "index": 1,
+            "x": 63,
+            "y": 76.5,
+            "outline": 1.5
+          },
+          {
+            "index": 2,
+            "x": 63,
+            "y": 89.5,
+            "outline": 1.5
+          },
+          {
+            "index": 3,
+            "x": 160.5,
+            "y": 86.5,
+            "outline": 1
+          }
+        ]
+      },
+      {
+        "ms": 900,
+        "pose": "holding",
+        "dx": 0,
+        "dy": 0,
+        "effects": []
+      }
+    ]
+  },
+  "03": {
+    "name": "Eureka",
+    "trigger": "learned",
+    "why": "One large four-point star and a smaller trailing spark echo the existing milestone star. The banner carries the meaning.",
+    "storyboard": "storyboards/03-eureka.png",
+    "screens": [
+      "screens/03-eureka-day.png",
+      "screens/03-eureka-night.png"
+    ],
+    "durationsMs": {
+      "total": 800
+    },
+    "delayMs": 0,
+    "curve": "Linear between keys. Snap to 0.5 pt after interpolation. Visibility is a hard step.",
+    "motion": "Sprite keys [ms, dx, dy] in panel points. Effect keys [ms, x, y] locate the grid top left in panel points before outline. Glint keys are offsets from the translated helmet box. Visible on [fromMs, untilMs). Hold the last key until removed.",
+    "interrupt": "Apply shared priority, pose and visibility rules. Never replay the displaced timeline.",
+    "reduceMotion": "No reaction. Preserve functional UI and the stationary milestone banner.",
+    "lowPowerMode": "Same as Reduce Motion.",
+    "peakMs": 320,
+    "samplesMs": [
+      0,
+      120,
+      240,
+      320,
+      480,
+      640,
+      800
+    ],
+    "example": {
+      "pose": "holding",
+      "charge": 80,
+      "cap": 80,
+      "mode": "AUTO"
+    },
+    "spriteKeys": {
+      "holding": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          120,
+          0,
+          1
+        ],
+        [
+          240,
+          0,
+          -2
+        ],
+        [
+          320,
+          0,
+          -3
+        ],
+        [
+          480,
+          0,
+          -3
+        ],
+        [
+          640,
+          0,
+          -1
+        ],
+        [
+          800,
+          0,
+          0
+        ]
+      ],
+      "charging": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          120,
+          0,
+          1
+        ],
+        [
+          240,
+          0,
+          2
+        ],
+        [
+          320,
+          0,
+          2.5
+        ],
+        [
+          480,
+          0,
+          2
+        ],
+        [
+          640,
+          0,
+          1
+        ],
+        [
+          800,
+          0,
+          0
+        ]
+      ],
+      "low": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          120,
+          0,
+          1
+        ],
+        [
+          240,
+          0,
+          -2
+        ],
+        [
+          320,
+          0,
+          -3
+        ],
+        [
+          480,
+          0,
+          -3
+        ],
+        [
+          640,
+          0,
+          -1
+        ],
+        [
+          800,
+          0,
+          0
+        ]
+      ],
+      "hot": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          120,
+          0,
+          1
+        ],
+        [
+          240,
+          0,
+          -2
+        ],
+        [
+          320,
+          0,
+          -3
+        ],
+        [
+          480,
+          0,
+          -3
+        ],
+        [
+          640,
+          0,
+          -1
+        ],
+        [
+          800,
+          0,
+          0
+        ]
+      ]
+    },
+    "effects": [
+      {
+        "shape": "star",
+        "cellPt": 2,
+        "sizePt": [
+          18,
+          18
+        ],
+        "fromMs": 120,
+        "untilMs": 640,
+        "keys": [
+          [
+            120,
+            238,
+            95
+          ],
+          [
+            320,
+            241,
+            77
+          ],
+          [
+            640,
+            244,
+            73
+          ]
+        ]
+      },
+      {
+        "shape": "twinkle",
+        "cellPt": 1.5,
+        "sizePt": [
+          7.5,
+          7.5
+        ],
+        "fromMs": 240,
+        "untilMs": 560,
+        "keys": [
+          [
+            240,
+            260,
+            94
+          ],
+          [
+            320,
+            263,
+            89
+          ],
+          [
+            560,
+            266,
+            85
+          ]
+        ]
+      }
+    ],
+    "frames": [
+      {
+        "ms": 0,
+        "pose": "holding",
+        "dx": 0,
+        "dy": 0,
+        "effects": []
+      },
+      {
+        "ms": 120,
+        "pose": "holding",
+        "dx": 0,
+        "dy": 1,
+        "effects": [
+          {
+            "index": 0,
+            "x": 238,
+            "y": 95,
+            "outline": 1.5
+          }
+        ]
+      },
+      {
+        "ms": 240,
+        "pose": "holding",
+        "dx": 0,
+        "dy": -2,
+        "effects": [
+          {
+            "index": 0,
+            "x": 240,
+            "y": 84,
+            "outline": 1.5
+          },
+          {
+            "index": 1,
+            "x": 260,
+            "y": 94,
+            "outline": 1.5
+          }
+        ]
+      },
+      {
+        "ms": 320,
+        "pose": "holding",
+        "dx": 0,
+        "dy": -3,
+        "effects": [
+          {
+            "index": 0,
+            "x": 241,
+            "y": 77,
+            "outline": 1.5
+          },
+          {
+            "index": 1,
+            "x": 263,
+            "y": 89,
+            "outline": 1.5
+          }
+        ]
+      },
+      {
+        "ms": 480,
+        "pose": "holding",
+        "dx": 0,
+        "dy": -3,
+        "effects": [
+          {
+            "index": 0,
+            "x": 242.5,
+            "y": 75,
+            "outline": 1.5
+          },
+          {
+            "index": 1,
+            "x": 265,
+            "y": 86.5,
+            "outline": 1.5
+          }
+        ]
+      },
+      {
+        "ms": 640,
+        "pose": "holding",
+        "dx": 0,
+        "dy": -1,
+        "effects": []
+      },
+      {
+        "ms": 800,
+        "pose": "holding",
+        "dx": 0,
+        "dy": 0,
+        "effects": []
+      }
+    ]
+  },
+  "04": {
+    "name": "Victory",
+    "trigger": "topUpCompleted",
+    "why": "A hop and two outward stars celebrate a completed top-up. They do not report the current charge.",
+    "storyboard": "storyboards/04-victory.png",
+    "screens": [
+      "screens/04-victory-day.png",
+      "screens/04-victory-night.png"
+    ],
+    "durationsMs": {
+      "total": 960
+    },
+    "delayMs": 0,
+    "curve": "Linear between keys. Snap to 0.5 pt after interpolation. Visibility is a hard step.",
+    "motion": "Sprite keys [ms, dx, dy] in panel points. Effect keys [ms, x, y] locate the grid top left in panel points before outline. Glint keys are offsets from the translated helmet box. Visible on [fromMs, untilMs). Hold the last key until removed.",
+    "interrupt": "Apply shared priority, pose and visibility rules. Never replay the displaced timeline.",
+    "reduceMotion": "No reaction. Preserve functional UI and the stationary milestone banner.",
+    "lowPowerMode": "Same as Reduce Motion.",
+    "peakMs": 360,
+    "samplesMs": [
+      0,
+      140,
+      260,
+      360,
+      520,
+      680,
+      800,
+      960
+    ],
+    "example": {
+      "pose": "holding",
+      "charge": 91,
+      "cap": 80,
+      "mode": "AUTO"
+    },
+    "spriteKeys": {
+      "holding": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          140,
+          0,
+          2
+        ],
+        [
+          260,
+          0,
+          -3
+        ],
+        [
+          360,
+          0,
+          -6
+        ],
+        [
+          520,
+          0,
+          -4
+        ],
+        [
+          680,
+          0,
+          1
+        ],
+        [
+          800,
+          0,
+          0.5
+        ],
+        [
+          960,
+          0,
+          0
+        ]
+      ],
+      "charging": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          140,
+          0,
+          1
+        ],
+        [
+          260,
+          0,
+          2
+        ],
+        [
+          360,
+          0,
+          3
+        ],
+        [
+          520,
+          0,
+          2
+        ],
+        [
+          680,
+          0,
+          0.5
+        ],
+        [
+          800,
+          0,
+          0.5
+        ],
+        [
+          960,
+          0,
+          0
+        ]
+      ],
+      "low": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          140,
+          0,
+          2
+        ],
+        [
+          260,
+          0,
+          -3
+        ],
+        [
+          360,
+          0,
+          -6
+        ],
+        [
+          520,
+          0,
+          -4
+        ],
+        [
+          680,
+          0,
+          1
+        ],
+        [
+          800,
+          0,
+          0.5
+        ],
+        [
+          960,
+          0,
+          0
+        ]
+      ],
+      "hot": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          140,
+          0,
+          2
+        ],
+        [
+          260,
+          0,
+          -3
+        ],
+        [
+          360,
+          0,
+          -6
+        ],
+        [
+          520,
+          0,
+          -4
+        ],
+        [
+          680,
+          0,
+          1
+        ],
+        [
+          800,
+          0,
+          0.5
+        ],
+        [
+          960,
+          0,
+          0
+        ]
+      ]
+    },
+    "effects": [
+      {
+        "shape": "star",
+        "cellPt": 2,
+        "sizePt": [
+          18,
+          18
+        ],
+        "fromMs": 140,
+        "untilMs": 760,
+        "keys": [
+          [
+            140,
+            65,
+            110
+          ],
+          [
+            360,
+            50,
+            87
+          ],
+          [
+            760,
+            41,
+            83
+          ]
+        ]
+      },
+      {
+        "shape": "star",
+        "cellPt": 2,
+        "sizePt": [
+          18,
+          18
+        ],
+        "fromMs": 140,
+        "untilMs": 760,
+        "keys": [
+          [
+            140,
+            237,
+            110
+          ],
+          [
+            360,
+            252,
+            87
+          ],
+          [
+            760,
+            261,
+            83
+          ]
+        ]
+      }
+    ],
+    "frames": [
+      {
+        "ms": 0,
+        "pose": "holding",
+        "dx": 0,
+        "dy": 0,
+        "effects": []
+      },
+      {
+        "ms": 140,
+        "pose": "holding",
+        "dx": 0,
+        "dy": 2,
+        "effects": [
+          {
+            "index": 0,
+            "x": 65,
+            "y": 110,
+            "outline": 1.5
+          },
+          {
+            "index": 1,
+            "x": 237,
+            "y": 110,
+            "outline": 1.5
+          }
+        ]
+      },
+      {
+        "ms": 260,
+        "pose": "holding",
+        "dx": 0,
+        "dy": -3,
+        "effects": [
+          {
+            "index": 0,
+            "x": 57,
+            "y": 97.5,
+            "outline": 1.5
+          },
+          {
+            "index": 1,
+            "x": 245,
+            "y": 97.5,
+            "outline": 1.5
+          }
+        ]
+      },
+      {
+        "ms": 360,
+        "pose": "holding",
+        "dx": 0,
+        "dy": -6,
+        "effects": [
+          {
+            "index": 0,
+            "x": 50,
+            "y": 87,
+            "outline": 1.5
+          },
+          {
+            "index": 1,
+            "x": 252,
+            "y": 87,
+            "outline": 1.5
+          }
+        ]
+      },
+      {
+        "ms": 520,
+        "pose": "holding",
+        "dx": 0,
+        "dy": -4,
+        "effects": [
+          {
+            "index": 0,
+            "x": 46.5,
+            "y": 85.5,
+            "outline": 1.5
+          },
+          {
+            "index": 1,
+            "x": 255.5,
+            "y": 85.5,
+            "outline": 1.5
+          }
+        ]
+      },
+      {
+        "ms": 680,
+        "pose": "holding",
+        "dx": 0,
+        "dy": 1,
+        "effects": [
+          {
+            "index": 0,
+            "x": 43,
+            "y": 84,
+            "outline": 1.5
+          },
+          {
+            "index": 1,
+            "x": 259,
+            "y": 84,
+            "outline": 1.5
+          }
+        ]
+      },
+      {
+        "ms": 800,
+        "pose": "holding",
+        "dx": 0,
+        "dy": 0.5,
+        "effects": []
+      },
+      {
+        "ms": 960,
+        "pose": "holding",
+        "dx": 0,
+        "dy": 0,
+        "effects": []
+      }
+    ],
+    "chargingFrames": [
+      {
+        "ms": 0,
+        "pose": "charging",
+        "dx": 0,
+        "dy": 0,
+        "effects": []
+      },
+      {
+        "ms": 140,
+        "pose": "charging",
+        "dx": 0,
+        "dy": 1,
+        "effects": [
+          {
+            "index": 0,
+            "x": 65,
+            "y": 110,
+            "outline": 1.5
+          },
+          {
+            "index": 1,
+            "x": 237,
+            "y": 110,
+            "outline": 1.5
+          }
+        ]
+      },
+      {
+        "ms": 260,
+        "pose": "charging",
+        "dx": 0,
+        "dy": 2,
+        "effects": [
+          {
+            "index": 0,
+            "x": 57,
+            "y": 97.5,
+            "outline": 1.5
+          },
+          {
+            "index": 1,
+            "x": 245,
+            "y": 97.5,
+            "outline": 1.5
+          }
+        ]
+      },
+      {
+        "ms": 360,
+        "pose": "charging",
+        "dx": 0,
+        "dy": 3,
+        "effects": [
+          {
+            "index": 0,
+            "x": 50,
+            "y": 87,
+            "outline": 1.5
+          },
+          {
+            "index": 1,
+            "x": 252,
+            "y": 87,
+            "outline": 1.5
+          }
+        ]
+      },
+      {
+        "ms": 520,
+        "pose": "charging",
+        "dx": 0,
+        "dy": 2,
+        "effects": [
+          {
+            "index": 0,
+            "x": 46.5,
+            "y": 85.5,
+            "outline": 1.5
+          },
+          {
+            "index": 1,
+            "x": 255.5,
+            "y": 85.5,
+            "outline": 1.5
+          }
+        ]
+      },
+      {
+        "ms": 680,
+        "pose": "charging",
+        "dx": 0,
+        "dy": 0.5,
+        "effects": [
+          {
+            "index": 0,
+            "x": 43,
+            "y": 84,
+            "outline": 1.5
+          },
+          {
+            "index": 1,
+            "x": 259,
+            "y": 84,
+            "outline": 1.5
+          }
+        ]
+      },
+      {
+        "ms": 800,
+        "pose": "charging",
+        "dx": 0,
+        "dy": 0.5,
+        "effects": []
+      },
+      {
+        "ms": 960,
+        "pose": "charging",
+        "dx": 0,
+        "dy": 0,
+        "effects": []
+      }
+    ]
+  },
+  "05": {
+    "name": "Tiny victory",
+    "trigger": "limitReached",
+    "why": "Two small stars acknowledge a past stop without moving the feet or restating a limit.",
+    "storyboard": "storyboards/05-tiny-victory.png",
+    "screens": [
+      "screens/05-tiny-victory-day.png",
+      "screens/05-tiny-victory-night.png"
+    ],
+    "durationsMs": {
+      "total": 480
+    },
+    "delayMs": 0,
+    "curve": "Linear between keys. Snap to 0.5 pt after interpolation. Visibility is a hard step.",
+    "motion": "Sprite keys [ms, dx, dy] in panel points. Effect keys [ms, x, y] locate the grid top left in panel points before outline. Glint keys are offsets from the translated helmet box. Visible on [fromMs, untilMs). Hold the last key until removed.",
+    "interrupt": "Apply shared priority, pose and visibility rules. Never replay the displaced timeline.",
+    "reduceMotion": "No reaction. Preserve functional UI and the stationary milestone banner.",
+    "lowPowerMode": "Same as Reduce Motion.",
+    "peakMs": 240,
+    "samplesMs": [
+      0,
+      100,
+      160,
+      240,
+      360,
+      480
+    ],
+    "example": {
+      "pose": "holding",
+      "charge": 85,
+      "cap": 85,
+      "mode": "MANUAL"
+    },
+    "spriteKeys": {
+      "holding": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          480,
+          0,
+          0
+        ]
+      ],
+      "charging": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          480,
+          0,
+          0
+        ]
+      ],
+      "low": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          480,
+          0,
+          0
+        ]
+      ],
+      "hot": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          480,
+          0,
+          0
+        ]
+      ]
+    },
+    "effects": [
+      {
+        "shape": "twinkle",
+        "cellPt": 2,
+        "sizePt": [
+          10,
+          10
+        ],
+        "fromMs": 100,
+        "untilMs": 380,
+        "keys": [
+          [
+            100,
+            72,
+            121
+          ],
+          [
+            240,
+            67,
+            114
+          ],
+          [
+            380,
+            65,
+            113
+          ]
+        ]
+      },
+      {
+        "shape": "twinkle",
+        "cellPt": 2,
+        "sizePt": [
+          10,
+          10
+        ],
+        "fromMs": 100,
+        "untilMs": 380,
+        "keys": [
+          [
+            100,
+            238,
+            121
+          ],
+          [
+            240,
+            243,
+            114
+          ],
+          [
+            380,
+            245,
+            113
+          ]
+        ]
+      }
+    ],
+    "frames": [
+      {
+        "ms": 0,
+        "pose": "holding",
+        "dx": 0,
+        "dy": 0,
+        "effects": []
+      },
+      {
+        "ms": 100,
+        "pose": "holding",
+        "dx": 0,
+        "dy": 0,
+        "effects": [
+          {
+            "index": 0,
+            "x": 72,
+            "y": 121,
+            "outline": 1.5
+          },
+          {
+            "index": 1,
+            "x": 238,
+            "y": 121,
+            "outline": 1.5
+          }
+        ]
+      },
+      {
+        "ms": 160,
+        "pose": "holding",
+        "dx": 0,
+        "dy": 0,
+        "effects": [
+          {
+            "index": 0,
+            "x": 70,
+            "y": 118,
+            "outline": 1.5
+          },
+          {
+            "index": 1,
+            "x": 240,
+            "y": 118,
+            "outline": 1.5
+          }
+        ]
+      },
+      {
+        "ms": 240,
+        "pose": "holding",
+        "dx": 0,
+        "dy": 0,
+        "effects": [
+          {
+            "index": 0,
+            "x": 67,
+            "y": 114,
+            "outline": 1.5
+          },
+          {
+            "index": 1,
+            "x": 243,
+            "y": 114,
+            "outline": 1.5
+          }
+        ]
+      },
+      {
+        "ms": 360,
+        "pose": "holding",
+        "dx": 0,
+        "dy": 0,
+        "effects": [
+          {
+            "index": 0,
+            "x": 65.5,
+            "y": 113,
+            "outline": 1.5
+          },
+          {
+            "index": 1,
+            "x": 244.5,
+            "y": 113,
+            "outline": 1.5
+          }
+        ]
+      },
+      {
+        "ms": 480,
+        "pose": "holding",
+        "dx": 0,
+        "dy": 0,
+        "effects": []
+      }
+    ]
+  },
+  "06": {
+    "name": "Power surge",
+    "trigger": "topUpStarted",
+    "why": "Paired bolts acknowledge the one-time command. Keep the raised charging arm still.",
+    "storyboard": "storyboards/06-power-surge.png",
+    "screens": [
+      "screens/06-power-surge-day.png",
+      "screens/06-power-surge-night.png"
+    ],
+    "durationsMs": {
+      "total": 420
+    },
+    "delayMs": 0,
+    "curve": "Linear between keys. Snap to 0.5 pt after interpolation. Visibility is a hard step.",
+    "motion": "Sprite keys [ms, dx, dy] in panel points. Effect keys [ms, x, y] locate the grid top left in panel points before outline. Glint keys are offsets from the translated helmet box. Visible on [fromMs, untilMs). Hold the last key until removed.",
+    "interrupt": "Apply shared priority, pose and visibility rules. Never replay the displaced timeline.",
+    "reduceMotion": "No reaction. Preserve functional UI and the stationary milestone banner.",
+    "lowPowerMode": "Same as Reduce Motion.",
+    "peakMs": 200,
+    "samplesMs": [
+      0,
+      60,
+      140,
+      200,
+      300,
+      420
+    ],
+    "example": {
+      "pose": "charging",
+      "charge": 67,
+      "cap": 100,
+      "mode": "TOP UP"
+    },
+    "spriteKeys": {
+      "holding": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          420,
+          0,
+          0
+        ]
+      ],
+      "charging": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          420,
+          0,
+          0
+        ]
+      ],
+      "low": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          420,
+          0,
+          0
+        ]
+      ],
+      "hot": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          420,
+          0,
+          0
+        ]
+      ]
+    },
+    "effects": [
+      {
+        "shape": "bolt",
+        "cellPt": 2,
+        "sizePt": [
+          14,
+          20
+        ],
+        "fromMs": 60,
+        "untilMs": 350,
+        "keys": [
+          [
+            60,
+            66,
+            117
+          ],
+          [
+            200,
+            66,
+            98
+          ],
+          [
+            350,
+            66,
+            92
+          ]
+        ]
+      },
+      {
+        "shape": "bolt",
+        "cellPt": 1.5,
+        "sizePt": [
+          10.5,
+          15
+        ],
+        "fromMs": 120,
+        "untilMs": 390,
+        "keys": [
+          [
+            120,
+            47,
+            125
+          ],
+          [
+            200,
+            47,
+            113
+          ],
+          [
+            390,
+            47,
+            103
+          ]
+        ]
+      }
+    ],
+    "frames": [
+      {
+        "ms": 0,
+        "pose": "charging",
+        "dx": 0,
+        "dy": 0,
+        "effects": []
+      },
+      {
+        "ms": 60,
+        "pose": "charging",
+        "dx": 0,
+        "dy": 0,
+        "effects": [
+          {
+            "index": 0,
+            "x": 66,
+            "y": 117,
+            "outline": 1.5
+          }
+        ]
+      },
+      {
+        "ms": 140,
+        "pose": "charging",
+        "dx": 0,
+        "dy": 0,
+        "effects": [
+          {
+            "index": 0,
+            "x": 66,
+            "y": 106,
+            "outline": 1.5
+          },
+          {
+            "index": 1,
+            "x": 47,
+            "y": 122,
+            "outline": 1.5
+          }
+        ]
+      },
+      {
+        "ms": 200,
+        "pose": "charging",
+        "dx": 0,
+        "dy": 0,
+        "effects": [
+          {
+            "index": 0,
+            "x": 66,
+            "y": 98,
+            "outline": 1.5
+          },
+          {
+            "index": 1,
+            "x": 47,
+            "y": 113,
+            "outline": 1.5
+          }
+        ]
+      },
+      {
+        "ms": 300,
+        "pose": "charging",
+        "dx": 0,
+        "dy": 0,
+        "effects": [
+          {
+            "index": 0,
+            "x": 66,
+            "y": 94,
+            "outline": 1.5
+          },
+          {
+            "index": 1,
+            "x": 47,
+            "y": 107.5,
+            "outline": 1.5
+          }
+        ]
+      },
+      {
+        "ms": 420,
+        "pose": "charging",
+        "dx": 0,
+        "dy": 0,
+        "effects": []
+      }
+    ]
+  },
+  "07": {
+    "name": "Tiny power surge",
+    "trigger": "chargerConnected",
+    "why": "One bolt acknowledges connection. The live pose still determines whether the Mac is charging.",
+    "storyboard": "storyboards/07-tiny-surge.png",
+    "screens": [
+      "screens/07-tiny-surge-day.png",
+      "screens/07-tiny-surge-night.png"
+    ],
+    "durationsMs": {
+      "total": 300
+    },
+    "delayMs": 0,
+    "curve": "Linear between keys. Snap to 0.5 pt after interpolation. Visibility is a hard step.",
+    "motion": "Sprite keys [ms, dx, dy] in panel points. Effect keys [ms, x, y] locate the grid top left in panel points before outline. Glint keys are offsets from the translated helmet box. Visible on [fromMs, untilMs). Hold the last key until removed.",
+    "interrupt": "Apply shared priority, pose and visibility rules. Never replay the displaced timeline.",
+    "reduceMotion": "No reaction. Preserve functional UI and the stationary milestone banner.",
+    "lowPowerMode": "Same as Reduce Motion.",
+    "peakMs": 160,
+    "samplesMs": [
+      0,
+      50,
+      100,
+      160,
+      230,
+      300
+    ],
+    "example": {
+      "pose": "charging",
+      "charge": 62,
+      "cap": 95,
+      "mode": "AUTO"
+    },
+    "spriteKeys": {
+      "holding": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          300,
+          0,
+          0
+        ]
+      ],
+      "charging": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          300,
+          0,
+          0
+        ]
+      ],
+      "low": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          300,
+          0,
+          0
+        ]
+      ],
+      "hot": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          300,
+          0,
+          0
+        ]
+      ]
+    },
+    "effects": [
+      {
+        "shape": "bolt",
+        "cellPt": 1.5,
+        "sizePt": [
+          10.5,
+          15
+        ],
+        "fromMs": 50,
+        "untilMs": 260,
+        "keys": [
+          [
+            50,
+            70,
+            116
+          ],
+          [
+            160,
+            70,
+            104
+          ],
+          [
+            260,
+            70,
+            99
+          ]
+        ]
+      }
+    ],
+    "frames": [
+      {
+        "ms": 0,
+        "pose": "charging",
+        "dx": 0,
+        "dy": 0,
+        "effects": []
+      },
+      {
+        "ms": 50,
+        "pose": "charging",
+        "dx": 0,
+        "dy": 0,
+        "effects": [
+          {
+            "index": 0,
+            "x": 70,
+            "y": 116,
+            "outline": 1.5
+          }
+        ]
+      },
+      {
+        "ms": 100,
+        "pose": "charging",
+        "dx": 0,
+        "dy": 0,
+        "effects": [
+          {
+            "index": 0,
+            "x": 70,
+            "y": 110.5,
+            "outline": 1.5
+          }
+        ]
+      },
+      {
+        "ms": 160,
+        "pose": "charging",
+        "dx": 0,
+        "dy": 0,
+        "effects": [
+          {
+            "index": 0,
+            "x": 70,
+            "y": 104,
+            "outline": 1.5
+          }
+        ]
+      },
+      {
+        "ms": 230,
+        "pose": "charging",
+        "dx": 0,
+        "dy": 0,
+        "effects": [
+          {
+            "index": 0,
+            "x": 70,
+            "y": 100.5,
+            "outline": 1.5
+          }
+        ]
+      },
+      {
+        "ms": 300,
+        "pose": "charging",
+        "dx": 0,
+        "dy": 0,
+        "effects": []
+      }
+    ]
+  }
+}
