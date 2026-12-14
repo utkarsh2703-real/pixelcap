@@ -32,6 +32,7 @@ final class AppModel: ObservableObject {
     private let limiter: ChargeLimiting
     private let readBattery: () -> BatteryInfo?
     private let version: AppVersion?
+    private let notify: (Reminder) -> Void
     /// Not private, so tests can wait for it.
     let queue = DispatchQueue(label: "com.pixelcap.limiter")
     private var history: UsageHistory
@@ -47,11 +48,13 @@ final class AppModel: ObservableObject {
     private var limitFailed = false
 
     init(stores: Stores = .standard, limiter: ChargeLimiting = PowerUILimiter(),
-         readBattery: @escaping () -> BatteryInfo? = BatteryReader.battery, version: AppVersion? = Updater.standard()?.current) {
+         readBattery: @escaping () -> BatteryInfo? = BatteryReader.battery, version: AppVersion? = Updater.standard()?.current,
+         notify: @escaping (Reminder) -> Void = Notifier.send) {
         self.stores = stores
         self.limiter = limiter
         self.readBattery = readBattery
         self.version = version
+        self.notify = notify
         settings = stores.loadSettings()
         history = stores.loadHistory()
         let insight = LimitPlanner.explain(history: history, now: .now, calendar: .current)
@@ -268,8 +271,11 @@ final class AppModel: ObservableObject {
             apply(LimitPolicy.target(settings, planned: plan.limit))
             remindToPlugIn(now)
         }
-        watch.read(now, limit: LimitPolicy.target(settings, planned: plan.limit)).forEach(emit)
-        if topUpEnded, now.onAC, now.percent >= 100, settings.reminders == true { Notifier.send(.toppedUp) }
+        for event in watch.read(now, limit: LimitPolicy.target(settings, planned: plan.limit)) {
+            emit(event)
+            if case let .batteryLow(percent) = event, settings.reminders == true { notify(.low(percent)) }
+        }
+        if topUpEnded, now.onAC, now.percent >= 100, settings.reminders == true { notify(.toppedUp) }
     }
 
     /// Only called with a fresh plan, so the time it mentions is still ahead.
@@ -278,7 +284,7 @@ final class AppModel: ObservableObject {
               let reminder = Reminder.plugIn(insight, battery: battery, target: LimitPolicy.target(settings, planned: plan.limit),
                                              lastSent: settings.lastPlugInReminder, now: .now, calendar: .current)
         else { return }
-        Notifier.send(reminder)
+        notify(reminder)
         settings.lastPlugInReminder = .now
         save()
     }
