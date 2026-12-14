@@ -10,11 +10,9 @@ import Testing
         private let lock = NSLock()
         private var state = LimiterState(limit: 100, limitOn: false, optimizedOn: true)
         private var isBroken = false
-        private var reads = 0
 
         var broken: Bool { get { lock.withLock { isBroken } } set { lock.withLock { isBroken = newValue } } }
-        var readCount: Int { lock.withLock { reads } }
-        func read() throws -> LimiterState { try lock.withLock { reads += 1; if isBroken { throw Broken() }; return state } }
+        func read() throws -> LimiterState { try lock.withLock { if isBroken { throw Broken() }; return state } }
         func setLimit(_ limit: Int) { lock.withLock { (state.limit, state.limitOn) = (limit, true) } }
         func clearLimit() { lock.withLock { (state.limit, state.limitOn) = (100, false) } }
         func setOptimizedCharging(_ on: Bool) { lock.withLock { state.optimizedOn = on } }
@@ -36,12 +34,10 @@ import Testing
         model.sample()
     }
 
-    /// Waits for the limiter's queue, then takes everything.
+    /// Waits for the limiter's queue and what it reports back, then takes everything.
     private func events(_ model: AppModel, _ rig: Rig) async -> [VoltEvent] {
-        var quietReads = -1
-        while quietReads != rig.limiter.readCount {
-            quietReads = rig.limiter.readCount
-            try? await Task.sleep(for: .milliseconds(60))
+        await withCheckedContinuation { done in
+            model.queue.async { DispatchQueue.main.async { done.resume() } }
         }
         var taken: [VoltEvent] = []
         while let event = model.takeEvent() { taken.append(event) }
