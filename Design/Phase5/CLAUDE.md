@@ -1,8 +1,8 @@
-# Phase 5: security fixes, moving clouds and the flying cape
+# Phase 5: security fixes, moving clouds, the flying cape and a living lab
 
 The full plan for PixelCap's next two releases. The main `CLAUDE.md` still applies; where this file is more specific, it wins for this work.
 
-**Status 2026-12-14: planned, nothing started.** Start a step only when the owner says so.
+**Status 2026-12-14:** security fixes and the 20% alert built, not released. The afternoon and holding sample is drawn and passed Claude's checks; it waits for the owner's approval. Start a step only when the owner says so.
 
 ---
 
@@ -10,8 +10,8 @@ The full plan for PixelCap's next two releases. The main `CLAUDE.md` still appli
 
 | Release | What the owner gets | Who |
 |---|---|---|
-| **v0.10.1** | Safer updates and cleaner builds. Nothing looks different | Claude |
-| **v0.11.0** | Clouds drift across all four skies and VOLT's cape flies in the wind, while the panel is open | ChatGPT draws, Antigravity builds, Claude reviews |
+| **v0.10.1** | Safer updates, cleaner builds, and a notification at 20% battery. Nothing looks different | Claude |
+| **v0.11.0** | Clouds drift across all four skies and VOLT's cape flies in the wind, while the panel is open. The lab on For the Nerds comes alive too: clouds, cape, bubbles and the wave on the screen | ChatGPT draws, Antigravity builds, Claude reviews |
 
 After these: the manual battery checklist (main `CLAUDE.md` §9.2), then v1.0.0.
 
@@ -99,7 +99,10 @@ From the read-only audit of 2026-12-14, which found nothing critical or high. On
 | Passing the signing key another way locally | Releases are signed on GitHub |
 | Extra null checks in the C code | Every caller is ours and passes valid pointers |
 
-### 2.7 One thing to know about testing updates
+### 2.7 The 20% alert
+**Files:** `Reminder.swift`, `AppModel.swift`. With REMINDERS on, PixelCap sends "Time to charge" when the battery drops to 20%, once per run-down, in every mode. It uses the existing `batteryLow` event, so there's no new timer.
+
+### 2.8 One thing to know about testing updates
 Updating **to** v0.10.1 uses the updater inside v0.10.0. The new updater first runs for real when going from v0.10.1 to v0.11.0, so §2.2 and §2.3 need their automated tests to be thorough, and the DMG is the way back if that update fails.
 
 ---
@@ -122,7 +125,7 @@ Updating **to** v0.10.1 uses the updater inside v0.10.0. The new updater first r
 | Menu open, banner showing, or VOLT reacting | keep moving |
 | Panel opening or closing (genie) | frozen where they are |
 | Panel closed | frozen, no timer at all |
-| For the Nerds open | frozen, no timer |
+| For the Nerds open | the rooftop is frozen; the lab moves instead (§3.6) |
 | Display asleep, screen locked, or panel fully covered | frozen, no timer |
 | Reduce Motion or Low Power Mode | still, showing tick 0 |
 
@@ -159,13 +162,28 @@ Measured on this Mac in a release build, panel open for at least 10 s. A rough p
 | | Must stay under |
 |---|---|
 | CPU, panel open and moving | 2% of one core |
-| CPU, closed, on For the Nerds, or still | 0.1% of one core |
-| Extra memory | 8 MB over today's 32 MB |
-| Extra art in the app | 4 MB |
+| CPU, closed or still | 0.1% of one core |
+| Extra memory | 10 MB over today's 32 MB |
+| Extra art in the app | 4.5 MB |
 
 If moving costs more than 2%, try 6 ticks a second, then 4, before adding complexity.
 
 **Known trap:** `TimelineView` cost about 5% in the prototype at every speed, even with the panel closed. A simple sleeping task that ends when the scene stops cost almost nothing.
+
+### 3.6 The lab
+
+The picture above the tabs on For the Nerds, `scene-lab.png` (640 × 156 px, shown at 320 × 78 pt). It uses the same clock, rules and budgets, on all three tabs. Only one page ever moves at a time.
+
+| Layer, back to front | Moves |
+|---|---|
+| `lab-sky.png`: window sky and moon, opaque | no |
+| `lab-clouds.png`: 1280 × 156 px, transparent | left, 1 px every 2 ticks, as the view is smaller |
+| `lab-front.png`: city, window frame, bench, VOLT without his cape tail, with no bubbles and a blank screen | no |
+| `lab-cape-0` to `5.png` | 6 frames, flying left |
+| `lab-bubbles-0` to `7.png` | 8 frames: they rise from the flask and vanish |
+| `lab-wave-0` to `7.png` | 8 frames: the wave scrolls across the screen |
+
+The last three are small crops whose positions are in `wind-values.json`. Frame 0 of everything, stacked, is exactly today's `scene-lab.png`. The test tubes, the liquid, the buttons and VOLT's body stay still. The text and graphs below never move because of this.
 
 ---
 
@@ -188,7 +206,7 @@ If you can't open any of these, tell me which and stop. Don't redraw them from m
 
 WORK IN TWO PARTS. STOP AFTER PART 1 AND WAIT FOR MY APPROVAL.
 Part 1, the sample: afternoon sky with the holding pose only. Send preview-sample.gif, its layers and its six cape frames.
-Part 2, after I approve: the other three skies and three poses, then the full zip.
+Part 2, after I approve: the other three skies, the other three poses and the lab, then the full zip.
 
 MOTION
 - One clock, 8 ticks a second.
@@ -219,14 +237,26 @@ PART B: CAPE FRAMES, for each pose
 - Frame 5 must flow back into frame 0.
 - In the charging pose, don't touch the bolt, the sparks or the raised arm. In the hot pose, don't move the flames.
 
+PART C: THE LAB (Part 2 only)
+Read section 3.6. Source: Resources/Art/scene-lab.png, 640 x 156.
+- lab-sky.png (opaque), lab-clouds.png (1280 x 156, transparent, seamless loop) and lab-front.png (transparent where the window sky shows). Same layer rules as Part A.
+- lab-front.png has no cape tail, no bubbles, and an empty monitor screen. Paint what belongs behind them.
+- lab-cape-0 to 5, lab-bubbles-0 to 7 and lab-wave-0 to 7: small crops, each set one fixed size, with frame 0 exactly as painted now.
+- The cape flies left like the rooftop one. The scarf at the neck stays fixed.
+- Bubbles rise from the flask's neck, drift slightly and vanish before the top edge. No more than five at once.
+- The wave scrolls smoothly across the monitor and joins up with itself. It stays inside the screen.
+- People read numbers just below this picture, so keep it calm.
+- Frame 0 of every set, stacked, must reproduce scene-lab.png exactly.
+- Add to wind-values.json, under lab: cloudTicksPerPx, and for cape, bubbles and wave: rect [x, y, width, height], framesCount and ticksPerFrame.
+
 TECHNICAL LIMITS
-- PNG, sRGB, 8-bit. sky and city at most 250 KB each, clouds at most 120 KB each, cape frames at most 120 KB each. At most 4 MB of new art in total.
+- PNG, sRGB, 8-bit. sky and city at most 250 KB each, clouds at most 120 KB each, cape frames at most 120 KB each. At most 4.5 MB of new art in total.
 - VOLT is drawn 149 x 149 pt at panel (85.5, 42) pt. The scene is 320 x 152 pt at panel (0, 44) pt.
 - VOLT's reactions are drawn over him and move him by a few points. The cape must look right while that happens.
 
 DELIVER one zip named PixelCap-Phase5-Design.zip containing:
-1. art/ : 4 sky, 4 clouds, 4 city and 20 cape files, named as above
-2. previews/ : an animated GIF or WebP for each time of day and for each pose, at real speed
+1. art/ : 4 sky, 4 clouds, 4 city, 20 cape and 25 lab files, named as above
+2. previews/ : an animated GIF or WebP for each time of day, for each pose and for the lab, at real speed
 3. storyboards/ : all 6 cape frames in a row for each pose; each sky at ticks 0, 320, 640, 960 and 1279
 4. wind-values.json : ticksPerSecond, cloudPxPerTick, cloudLoopPx, direction, and for each pose framesCount, ticksPerFrame and capeBox [x, y, width, height]
 5. design-spec.md : what moves, what never moves, and why
@@ -248,7 +278,7 @@ CHECK BEFORE DELIVERING, with a script and not by eye, and report the numbers
 
 Run by script on the delivered files. If one fails, send it back to ChatGPT with the exact file and numbers. Don't repair the art by hand.
 
-- [ ] All 32 art files are present, with the right names, sizes, sRGB and file sizes
+- [ ] All 57 art files are present, with the right names, sizes, sRGB and file sizes
 - [ ] Sky is fully opaque; clouds and city contain only alpha 0 or 255
 - [ ] Sky + clouds at 0 + city equals `scene-<time>.png`. Any listed exceptions are under 0.2% of the visible pixels and can't be seen at normal size
 - [ ] Clouds never show in front of a building at any of the 1280 positions
@@ -257,6 +287,7 @@ Run by script on the delivered files. If one fails, send it back to ChatGPT with
 - [ ] The cape stays 2 px inside the image, and inside the scene during every reaction
 - [ ] `wind-values.json` matches §3.4, or the change is explained
 - [ ] No personal details in the files or their metadata
+- [ ] The lab's frame 0 layers equal `scene-lab.png`, and nothing outside the three crops changes except clouds
 - [ ] The previews look right to the owner
 
 Then copy everything except `CLAUDE.md` into `Design/Phase5/` and commit.
@@ -280,20 +311,21 @@ READ FIRST
 - Tests: SceneTests.swift, ReactionTests.swift, MotionTests.swift, and the snapshots test in AppTests.swift
 
 WHAT TO BUILD
-1. Art. Copy the 12 layers and 20 cape frames from Design/Phase5/art into Resources/Art byte for byte. Remove the four scene-<time>.png files from Resources/Art: the layers replace them. The originals stay in Design/Phase4/art. The four volt-<pose>.png files are frame 0 and don't change. Update Art.names.
+1. Art. Copy the 12 layers, 20 cape frames and 25 lab files from Design/Phase5/art into Resources/Art byte for byte. Remove the four scene-<time>.png files and scene-lab.png from Resources/Art: the layers replace them. First move scene-lab.png to Design/Phase5/reference/ for the tests (the one change you may make in Design/). The other originals stay in Design/Phase4/art. The four volt-<pose>.png files are frame 0 and don't change. Update Art.names.
 2. Pure logic in a new Sources/PixelCap/UI/SceneWind.swift: the constants, cloud offset for a tick, cape frame for a tick and pose, and whether the scene may move. No views in it, so it can be tested directly.
 3. One clock: a small ObservableObject holding the tick, owned by PanelView so it survives the For the Nerds page. Only the cloud view and the VOLT sprite view observe it. PanelView, SceneView and ReactionRunner must not re-evaluate on a tick.
    Drive it with a task that sleeps between ticks and ends when the scene may not move. Don't use TimelineView, a repeating Timer, a display link or a repeatForever animation: TimelineView cost 5% CPU even with the panel closed.
    Stopping keeps the tick. Starting continues from it.
-4. The scene moves only when all of these are true: the panel has landed and is open, the main page is showing, the window is really visible (use the window's occlusionState, which also covers a sleeping display and the lock screen), Reduce Motion is off, and Low Power Mode is off. With Reduce Motion or Low Power Mode, show tick 0. In every other stopped case, stay frozen on the current tick.
+4. The rooftop moves only when all of these are true: the panel has landed and is open, the main page is showing, the window is really visible (use the window's occlusionState, which also covers a sleeping display and the lock screen), Reduce Motion is off, and Low Power Mode is off. With Reduce Motion or Low Power Mode, show tick 0. In every other stopped case, stay frozen on the current tick.
 5. Sky: draw sky, then clouds, then city. Draw the cloud strip twice, side by side, so it never runs out. Move it in whole device pixels with interpolation off, so it stays sharp on 1x and 2x screens.
 6. The Phase 4 fade between times must look the same as now. Each time's three layers fade as one picture: flatten the incoming group (compositingGroup) before applying opacity, or the old city will show through. Both skies use the same tick.
 7. VOLT: the resting sprite and VoltReactionLayer both show the current cape frame. A pose change uses the same tick. A tick must never restart a reaction, change its id or move VOLT.
 8. The genie pictures show the current tick, so nothing jumps when the panel lands or leaves.
+9. The lab on For the Nerds (section 3.6) uses the same clock and the same conditions, except that For the Nerds must be the page showing. Only its own small views observe the clock: the tabs, text and graphs below must not re-evaluate on a tick. During the page slide both pictures are frozen.
 
 RULES
 - No Canvas for anything that moves (it costs 50 to 90 MB).
-- Nothing may run while the panel is closed, on the For the Nerds page, or while the scene is still.
+- Nothing may run while the panel is closed or while the visible scene is still.
 - A Task inside a SwiftUI view captures stale plain properties and environment values. Change state in the task and decide in .onChange, or key the task on the condition.
 - No new dependency, setting or feature. Keep it small, and match the surrounding style and comment density.
 - Decoration stays out of clicks and VoiceOver.
@@ -307,7 +339,9 @@ TESTS (Swift Testing, in a new Tests/PixelCapAppTests/WindTests.swift)
 - Tick 0 looks like Phase 4: each time's stacked layers against Design/Phase4/art/scene-<time>.png, allowing only the exceptions listed in decisions-and-checks.md.
 - In every cape frame, pixels outside the cape box equal frame 0.
 - In a real window: sky pixels change over time at both the left and right, and VOLT's body pixels don't.
-- The clock stops for each of: closing, For the Nerds, Reduce Motion, Low Power Mode, window not visible. Prove it by the tick not changing.
+- The lab at tick 0 is exactly the old scene-lab.png; its clouds, cape, bubbles and wave change over time, and the tabs below don't redraw.
+- On For the Nerds the rooftop's views don't update, and on the main page the lab's don't.
+- The clock stops for each of: closing, the page slide, Reduce Motion, Low Power Mode, window not visible. Prove it by the tick not changing.
 - Reduce Motion and Low Power Mode show tick 0. Reopening continues from the old tick.
 - A reaction running while the scene moves keeps its id and finishes once.
 - A Phase 4 fade while moving shows a true mixture midway, never the old city through the new one, and ends on exactly the new scene.
@@ -316,7 +350,7 @@ TESTS (Swift Testing, in a new Tests/PixelCapAppTests/WindTests.swift)
 - If a test fails, find the root cause. Don't weaken or delete existing tests. All existing snapshots must be unchanged at tick 0, apart from listed exceptions.
 
 SNAPSHOTS
-Extend the existing snapshots test, using a test-only fixed tick: each sky at ticks 0, 320, 640, 960 and 1279, and all 6 cape frames for each pose. Compare them with Design/Phase5/storyboards and report the largest difference honestly.
+Extend the existing snapshots test, using a test-only fixed tick: each sky at ticks 0, 320, 640, 960 and 1279, all 6 cape frames for each pose, and the lab at ticks 0 to 15. Compare them with Design/Phase5/storyboards and report the largest difference honestly.
 
 BEFORE YOU FINISH
 - Run (caffeinate -u -d -t 300 &), then make test three times. All must pass, with no window test skipped except snapshots.
@@ -334,8 +368,8 @@ Branch and commits; files changed; how the clock starts and stops; test counts f
 ## 7. Claude: review before merging
 
 **Code**
-- [ ] Only the cloud and sprite views redraw on a tick
-- [ ] No timer or task survives closing, For the Nerds, a hidden window, Reduce Motion or Low Power Mode
+- [ ] Only the moving views of the visible page redraw on a tick
+- [ ] No timer or task survives closing, a hidden window, Reduce Motion or Low Power Mode
 - [ ] No Canvas, TimelineView or repeatForever
 - [ ] No unrelated changes
 
@@ -353,7 +387,7 @@ Branch and commits; files changed; how the clock starts and stops; test counts f
 **Then**
 - [ ] Merge with `--no-ff`
 - [ ] Main `CLAUDE.md`: §7.1 memory and CPU figures, §7.2 moving scene, §7.3 image count, §8 files, §9.1 tests, §11 status
-- [ ] `FRONTEND_CONTRACT.md`: "nothing loops while it's idle" becomes "only the clouds and cape loop, and only while the main page is visible"
+- [ ] `FRONTEND_CONTRACT.md`: "nothing loops while it's idle" becomes "only the rooftop or the lab loops, and only while its page is visible"
 - [ ] `README.md`: one line about the moving scene
 
 ---
@@ -386,7 +420,7 @@ Branch and commits; files changed; how the clock starts and stops; test counts f
 
 ## 10. Not in this phase
 
-Moving sun or moon, stars, rain, birds, blinking windows, moving flames or sparks, VOLT blinking or breathing, a second cloud layer, sounds, a setting to turn it off (Reduce Motion and Low Power Mode do that), and any motion in the menu bar icon or on the For the Nerds page.
+Moving sun or moon, stars, rain, birds, blinking windows, moving flames or sparks, VOLT blinking or breathing, a second cloud layer, sounds, a setting to turn it off (Reduce Motion and Low Power Mode do that), and any motion in the menu bar icon or in the text and graphs on For the Nerds.
 
 ---
 

@@ -173,17 +173,19 @@ JSON in `~/Library/Application Support/PixelCap/`: `settings.json` and `history.
 
 - Checks GitHub's latest release at launch and then daily, or hourly after a failure. A newer version puts an **UPDATE** button in the header. Nothing installs until the owner clicks it.
 - Each release carries `PixelCap-<version>.zip` and a `.sig`, an Ed25519 signature. The public key and feed address are in `Info.plist`.
+- Downloads are limited to 1 MB for the release details, 4 KB for the signature and 50 MB for the archive, over `https` from `github.com`.
 - Install only if the signature is valid and the app inside has our bundle ID, the promised version, a newer version than this one, and an intact code signature. Otherwise leave the app alone and show `COULDN'T UPDATE` with RETRY.
-- Then swap the app, quit as in §5.4 (but keep a running top up), and reopen.
+- Then swap the app in one step (`RENAME_SWAP`), so there's always a working copy, quit as in §5.4 (but keep a running top up), and reopen.
 - The private key is in the owner's login Keychain as `PixelCap update key` and in the GitHub secret `PIXELCAP_UPDATE_KEY`. Never in git. If it's lost, installed copies can't update themselves.
 
 Rehearsed on this Mac 2026-12-13 from a local server: a copy in `/Applications` replaced itself without a macOS prompt and reopened in about a second. Repeated the same day from GitHub, updating to the published v0.5.0.
 
 ### 5.7 Reminders (`Reminder.swift`, `Notifier.swift`)
 
-Off until the owner turns on REMINDERS in the menu, which is when macOS asks for permission. If it's refused, the panel shows `NOTIFICATIONS BLOCKED` with RETRY. Two notifications:
+Off until the owner turns on REMINDERS in the menu, which is when macOS asks for permission. If it's refused, the panel shows `NOTIFICATIONS BLOCKED` with RETRY. Three notifications:
 
 - **Plug in before 2PM:** on battery, the plan says a busy stretch is coming, and the charge is below that stretch's usual need plus 10 points (never asked for at 90% or above, or at the limit). Checked whenever the plan is refreshed. At most once in 12 hours, and not while the display is asleep. Never while learning or in OFF.
+- **Time to charge:** on battery, the charge has dropped to 20%, when VOLT turns red. In every mode, once each time it runs down (the `batteryLow` event).
 - **Topped up:** a top up reached 100%.
 
 Probed 2026-12-13: an ad-hoc signed app can send notifications from `/Applications` but is refused in a temporary folder, and permission survives an update.
@@ -307,8 +309,8 @@ Bundle ID `com.pixelcap.app`. Minimum macOS 26.4, where the charge limit first s
 | `VoltEvent` | once per real change; repeated readings; small charges while holding; low battery bouncing around 20%; order, replacement and expiry |
 | `UsageFindings` | not enough history; ranking; medians around midnight; today left out; weeks, gaps and first weekday; heavy periods agree with the planner; clock changes |
 | `LearningProgress` | matches the planner day by day; milestones |
-| `Update` | version order; GitHub replies, good and bad; forged, damaged and missing signatures |
-| `Reminder` | busy, quiet and learning days; on power; OFF and manual limits; charge thresholds; once in 12 hours; real history |
+| `Update` | version order; GitHub replies, good and bad; forged, damaged and missing signatures; wrong hosts; oversized downloads; a failed swap |
+| `Reminder` | low battery, once per run-down, in every mode; busy, quiet and learning days; on power; OFF and manual limits; charge thresholds; once in 12 hours; real history |
 | `MenuBarIconModel` | bars at 0, 1, 24, 25, 50, 99, 100; bolt and lock |
 
 ### 9.2 Manual checklist (walk the owner through it)
@@ -340,7 +342,7 @@ macOS may occasionally charge to 100% to recalibrate, and may drain down to a ne
 
 **Status 2026-12-14:** the code for M1 to M6 is written, builds, and passes its unit tests. CI is green on GitHub. v0.10.0 is released. Still open: the manual checklist (§9.2), and the v1.0.0 release.
 
-**Redesign, agreed 2026-12-14:** (1) interface motion, released in v0.7.0, (2) findings and learning pages, released in v0.8.0, (3) VOLT's reactions, released in v0.9.0, (4) four times of day, released in v0.10.0 with new icons. ChatGPT designs, Antigravity builds `UI/` on its own branch, Claude does the backend, review, merging and releases. Next, planned and not started: security fixes (v0.10.1), then (5) moving clouds and VOLT's flying cape (v0.11.0). The full plan, with the ChatGPT and Antigravity prompts, is `Design/Phase5/CLAUDE.md`. Each phase is tested as a whole before release. Approved designs: `Design/Phase1/motion-spec.md`, `Design/Phase2/design-spec.md` with `copy.md`, `Design/Phase3/design-spec.md` and `Design/Phase4/design-spec.md`. The repo is public, so designs, tests and screenshots must use made-up usage, never the owner's history.
+**Redesign, agreed 2026-12-14:** (1) interface motion, released in v0.7.0, (2) findings and learning pages, released in v0.8.0, (3) VOLT's reactions, released in v0.9.0, (4) four times of day, released in v0.10.0 with new icons. ChatGPT designs, Antigravity builds `UI/` on its own branch, Claude does the backend, review, merging and releases. Next: security fixes and the 20% alert (v0.10.1, built and not yet released), then (5) moving clouds, VOLT's flying cape and a living lab (v0.11.0, sample drawn). The full plan, with the ChatGPT and Antigravity prompts, is `Design/Phase5/CLAUDE.md`. Each phase is tested as a whole before release. Approved designs: `Design/Phase1/motion-spec.md`, `Design/Phase2/design-spec.md` with `copy.md`, `Design/Phase3/design-spec.md` and `Design/Phase4/design-spec.md`. The repo is public, so designs, tests and screenshots must use made-up usage, never the owner's history.
 
 | M | Deliverable | Done when |
 |---|---|---|
