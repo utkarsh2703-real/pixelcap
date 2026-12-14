@@ -69,10 +69,17 @@ extension Color {
 enum Art {
     static var folder = Bundle.main.resourceURL?.appending(path: "Art")
     static let lab = "scene-lab"
-    static let names = [name(.day), name(.night), lab] + Pose.allCases.map(name)
+    static let names = TimeOfDay.allCases.map(name) + [lab] + Pose.allCases.map(name)
     private static var cache: [String: NSImage] = [:]
 
-    nonisolated static func name(_ part: Daypart) -> String { part == .day ? "scene-day" : "scene-night" }
+    nonisolated static func name(_ time: TimeOfDay) -> String {
+        switch time {
+        case .morning: "scene-morning"
+        case .afternoon: "scene-afternoon"
+        case .evening: "scene-evening"
+        case .night: "scene-night"
+        }
+    }
     nonisolated static func name(_ pose: Pose) -> String { "volt-\(pose.rawValue)" }
 
     static func image(_ name: String) -> NSImage? {
