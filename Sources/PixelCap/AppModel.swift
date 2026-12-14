@@ -33,7 +33,8 @@ final class AppModel: ObservableObject {
     private let limiter: ChargeLimiting
     private let readBattery: () -> BatteryInfo?
     private let version: AppVersion?
-    private let queue = DispatchQueue(label: "com.pixelcap.limiter")
+    /// Not private, so tests can wait for it.
+    let queue = DispatchQueue(label: "com.pixelcap.limiter")
     private var history: UsageHistory
     private var watcher: PowerSourceWatcher?
     private var lastPlanned = Date.distantPast
