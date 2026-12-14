@@ -32,6 +32,7 @@ If one fails: `Mx failed: <what happened>. Find the root cause, fix only that, r
 7. **Licensing.** PixelCap is MIT. `charlie0129/batt` is **GPL-2.0**: learn from its behaviour, never copy its code.
 8. **Privacy.** Usage history stays on this Mac. The only network requests are the updater's (§5.6), to GitHub, and they carry nothing about the owner or the battery.
 9. **Git.** One clear commit per milestone or logical step. No secrets in git. Push to `main` only after tests pass.
+10. **Lean.** For code, follow `.claude/skills/ponytail/SKILL.md`: the smallest complete change. Where it differs, this file wins. Before opening a large source file, get its outline with Graphify (`.claude/skills/graphify/SKILL.md`). Briefs for other agents say the same.
 
 ---
 
@@ -275,6 +276,7 @@ The status label always gives the precise state.
 ```
 pixelcap/
 ├── CLAUDE.md  FRONTEND_CONTRACT.md  README.md  LICENSE (MIT)  Makefile  Package.swift
+├── .claude/skills/              # Ponytail (MIT, unmodified), and how to use Graphify here
 ├── Design/                      # approved concepts and original artwork
 ├── Sources/
 │   ├── PixelCapCore/            # LimitPlanner, UsageHistory, LimitPolicy (modes, top up),
@@ -371,4 +373,4 @@ Intel Macs; macOS before 26.4; limits below 80%; cutting adapter power or forced
 | The app isn't running, so AUTO can't adjust | launch at login; quitting leaves a safe fixed limit |
 | Gatekeeper blocks the app at first | documented approval step |
 
-*Credits: `charlie0129/batt` (GPL-2.0) for documenting how macOS 27 handles charge limits; no code used. Font: Silkscreen by Jason Kottke (SIL OFL 1.1).*
+*Credits: `charlie0129/batt` (GPL-2.0) for documenting how macOS 27 handles charge limits; no code used. Font: Silkscreen by Jason Kottke (SIL OFL 1.1). Development only, not in the app: Ponytail by Dietrich Gebert (MIT), Graphify by Graphify Labs (Apache 2.0).*

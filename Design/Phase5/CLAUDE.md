@@ -148,12 +148,12 @@ Clouds pass in front of the sun and behind the buildings, as painted now. The ex
 | | Value |
 |---|---|
 | Clock | 8 ticks a second (125 ms) |
-| Clouds | 1 source px (0.5 pt) left each tick: 4 pt a second |
-| Cloud loop | 1280 ticks, 160 s, with no visible seam |
+| Clouds | 4 source px (2 pt) left each tick: 16 pt a second, faster at the owner's request (2026-12-14) |
+| Cloud loop | 1280 px, 320 ticks, 40 s, with no visible seam |
 | Cape | 6 frames per pose, frame 0 is today's sprite |
 | Cape speed | ticks per frame, starting point: holding 2, charging 1, low 3, hot 2. ChatGPT may tune them |
 
-`cloudOffsetPx = tick % 1280`, and `capeFrame = (tick / ticksPerFrame) % 6`.
+`cloudOffsetPx = (tick * 4) % 1280`, and `capeFrame = (tick / ticksPerFrame) % 6`.
 
 ### 3.5 Budgets
 
@@ -177,7 +177,7 @@ The picture above the tabs on For the Nerds, `scene-lab.png` (640 × 156 px, sho
 | Layer, back to front | Moves |
 |---|---|
 | `lab-sky.png`: window sky and moon, opaque | no |
-| `lab-clouds.png`: 1280 × 156 px, transparent | left, 1 px every 2 ticks, as the view is smaller |
+| `lab-clouds.png`: 1280 × 156 px, transparent | left, 2 px each tick, as the view is smaller |
 | `lab-front.png`: city, window frame, bench, VOLT without his cape tail, with no bubbles and a blank screen | no |
 | `lab-cape-0` to `5.png` | 6 frames, flying left |
 | `lab-bubbles-0` to `7.png` | 8 frames: they rise from the flask and vanish |
@@ -211,7 +211,7 @@ Part 2, after I approve: the other three skies, the other three poses and the la
 MOTION
 - One clock, 8 ticks a second.
 - Wind blows to the LEFT. The cape already flies left in every pose, so clouds drift left.
-- Clouds move 1 source pixel left each tick and loop after 1280 pixels (160 seconds).
+- Clouds move 4 source pixels left each tick and loop after 1280 pixels (40 seconds). In the lab, 2 pixels each tick.
 - The cape has 6 frames that loop. Choose how many ticks each frame lasts, per pose. Start from holding 2, charging 1, low 3, hot 2. Low should feel tired, charging lively.
 - Calm, not busy. No flashing, blur, fades, rain, birds or new objects.
 
@@ -247,7 +247,7 @@ Read section 3.6. Source: Resources/Art/scene-lab.png, 640 x 156.
 - The wave scrolls smoothly across the monitor and joins up with itself. It stays inside the screen.
 - People read numbers just below this picture, so keep it calm.
 - Frame 0 of every set, stacked, must reproduce scene-lab.png exactly.
-- Add to wind-values.json, under lab: cloudTicksPerPx, and for cape, bubbles and wave: rect [x, y, width, height], framesCount and ticksPerFrame.
+- Add to wind-values.json, under lab: cloudPxPerTick, and for cape, bubbles and wave: rect [x, y, width, height], framesCount and ticksPerFrame.
 
 TECHNICAL LIMITS
 - PNG, sRGB, 8-bit. sky and city at most 250 KB each, clouds at most 120 KB each, cape frames at most 120 KB each. At most 4.5 MB of new art in total.
@@ -257,7 +257,7 @@ TECHNICAL LIMITS
 DELIVER one zip named PixelCap-Phase5-Design.zip containing:
 1. art/ : 4 sky, 4 clouds, 4 city, 20 cape and 25 lab files, named as above
 2. previews/ : an animated GIF or WebP for each time of day, for each pose and for the lab, at real speed
-3. storyboards/ : all 6 cape frames in a row for each pose; each sky at ticks 0, 320, 640, 960 and 1279
+3. storyboards/ : all 6 cape frames in a row for each pose; each sky at ticks 0, 80, 160, 240 and 319
 4. wind-values.json : ticksPerSecond, cloudPxPerTick, cloudLoopPx, direction, and for each pose framesCount, ticksPerFrame and capeBox [x, y, width, height]
 5. design-spec.md : what moves, what never moves, and why
 6. decisions-and-checks.md : your choices, every check with its result, and anything you couldn't check
@@ -306,6 +306,7 @@ While the panel is open, clouds drift across the rooftop sky and VOLT's cape fli
 
 READ FIRST
 - CLAUDE.md sections 1, 5.8, 7, 8 and 9, and FRONTEND_CONTRACT.md "Motion"
+- .claude/skills/ponytail/SKILL.md and .claude/skills/graphify/SKILL.md: keep the change small, and outline big files before opening them
 - Design/Phase5/CLAUDE.md section 3 (the rules), design-spec.md, wind-values.json, decisions-and-checks.md
 - Sources/PixelCap/UI: PixelComponents.swift (SceneView, SceneBackdropHost, SceneFadeView), VoltReactionView.swift, PanelView.swift, PanelWindow.swift, Motion.swift (PanelSession), Theme.swift (Art), Genie.swift
 - Tests: SceneTests.swift, ReactionTests.swift, MotionTests.swift, and the snapshots test in AppTests.swift
@@ -335,7 +336,7 @@ RULES
 
 TESTS (Swift Testing, in a new Tests/PixelCapAppTests/WindTests.swift)
 - Values match wind-values.json. Shipped art is byte-identical to Design/Phase5/art.
-- Offsets and frames at ticks 0, 1, 1279 and 1280, and at a very large tick.
+- Offsets and frames at ticks 0, 1, 319 and 320, and at a very large tick.
 - Tick 0 looks like Phase 4: each time's stacked layers against Design/Phase4/art/scene-<time>.png, allowing only the exceptions listed in decisions-and-checks.md.
 - In every cape frame, pixels outside the cape box equal frame 0.
 - In a real window: sky pixels change over time at both the left and right, and VOLT's body pixels don't.
@@ -350,7 +351,7 @@ TESTS (Swift Testing, in a new Tests/PixelCapAppTests/WindTests.swift)
 - If a test fails, find the root cause. Don't weaken or delete existing tests. All existing snapshots must be unchanged at tick 0, apart from listed exceptions.
 
 SNAPSHOTS
-Extend the existing snapshots test, using a test-only fixed tick: each sky at ticks 0, 320, 640, 960 and 1279, all 6 cape frames for each pose, and the lab at ticks 0 to 15. Compare them with Design/Phase5/storyboards and report the largest difference honestly.
+Extend the existing snapshots test, using a test-only fixed tick: each sky at ticks 0, 80, 160, 240 and 319, all 6 cape frames for each pose, and the lab at ticks 0 to 15. Compare them with Design/Phase5/storyboards and report the largest difference honestly.
 
 BEFORE YOU FINISH
 - Run (caffeinate -u -d -t 300 &), then make test three times. All must pass, with no window test skipped except snapshots.
@@ -377,7 +378,7 @@ Branch and commits; files changed; how the clock starts and stops; test counts f
 - [ ] `make test` three times, then CI. GitHub tests with Reduce Motion on and a 1x screen
 - [ ] Every older snapshot at tick 0 against the version before
 - [ ] CPU and memory against §3.5, in a release build
-- [ ] A full 160 s cloud loop and 100 openings and closings: memory settles
+- [ ] Three full 40 s cloud loops and 100 openings and closings: memory settles
 - [ ] Break it on purpose: make the clock ignore closing, and confirm a test fails
 
 **By eye**
