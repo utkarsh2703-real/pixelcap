@@ -1,44 +1,91 @@
 import PixelCapCore
 import SwiftUI
 
-/// How AUTO learns, with the numbers it's working from right now. Laid out from
-/// Design/Concepts/nerds-numbers.png and nerds-graphs.png.
+/// How AUTO learns, with Findings, Numbers, and Graphs.
 struct NerdsView: View {
-    enum Page: String, CaseIterable { case numbers, graphs }
+    enum Page: String, CaseIterable { case findings, numbers, graphs }
 
     var insight: Insight
+    var findings: UsageFindings?
+    var learning: LearningProgress?
     var charts: UsageCharts?
+    var now: Date = .now
+    var calendar: Calendar = .current
+    var lowPowerMode = false
+    var shouldAnimateProgress = false
+    var onProgressStarted: () -> Void = {}
     var tabIndicatorOverride: (left: CGFloat, right: CGFloat)? = nil
+    var outgoingPageOverride: Page? = nil
     var blendOverride: CGFloat? = nil
     var barGrowthOverride: CGFloat? = nil
+    var findingsPageOverride: CGFloat? = nil
+    var progressRevealOverride: CGFloat? = nil
     var back: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State var page: Page
+    @State private var outgoingPage: Page?
     @State private var blend: CGFloat
     @State private var blendTrack: Motion.Track?
     @State private var barGrowth: CGFloat
+    @State private var findingsSubpage: FindingsPage
 
-    init(insight: Insight, charts: UsageCharts? = nil, page: Page = .numbers,
-         tabIndicatorOverride: (left: CGFloat, right: CGFloat)? = nil,
-         blendOverride: CGFloat? = nil, barGrowthOverride: CGFloat? = nil,
-         back: @escaping () -> Void) {
+    init(
+        insight: Insight,
+        findings: UsageFindings? = nil,
+        learning: LearningProgress? = nil,
+        charts: UsageCharts? = nil,
+        now: Date = .now,
+        calendar: Calendar = .current,
+        lowPowerMode: Bool = false,
+        shouldAnimateProgress: Bool = false,
+        onProgressStarted: @escaping () -> Void = {},
+        page: Page = .findings,
+        findingsSubpage: FindingsPage = .routine,
+        tabIndicatorOverride: (left: CGFloat, right: CGFloat)? = nil,
+        outgoingPageOverride: Page? = nil,
+        blendOverride: CGFloat? = nil,
+        barGrowthOverride: CGFloat? = nil,
+        findingsPageOverride: CGFloat? = nil,
+        progressRevealOverride: CGFloat? = nil,
+        back: @escaping () -> Void
+    ) {
         self.insight = insight
+        self.findings = findings
+        self.learning = learning
         self.charts = charts
+        self.now = now
+        self.calendar = calendar
+        self.lowPowerMode = lowPowerMode
+        self.shouldAnimateProgress = shouldAnimateProgress
+        self.onProgressStarted = onProgressStarted
         self.tabIndicatorOverride = tabIndicatorOverride
+        self.outgoingPageOverride = outgoingPageOverride
         self.blendOverride = blendOverride
         self.barGrowthOverride = barGrowthOverride
+        self.findingsPageOverride = findingsPageOverride
+        self.progressRevealOverride = progressRevealOverride
         self.back = back
         _page = State(initialValue: page)
-        let initialBlend = blendOverride ?? (page == .graphs ? 1 : 0)
-        _blend = State(initialValue: initialBlend)
+        _outgoingPage = State(initialValue: outgoingPageOverride)
+        _blend = State(initialValue: blendOverride ?? 1)
         _barGrowth = State(initialValue: barGrowthOverride ?? (page == .graphs ? 1 : 0))
+        _findingsSubpage = State(initialValue: findingsSubpage)
     }
 
     /// Always cyan, to match the lights in the lab.
     private let glow = Glow(.holding)
 
+    private var resolvedFindings: UsageFindings {
+        findings ?? UsageFindings(history: UsageHistory(), now: now, calendar: calendar)
+    }
+
+    private var resolvedLearning: LearningProgress {
+        learning ?? LearningProgress(insight, heavyPeriods: resolvedFindings.heavyPeriods)
+    }
+
     var body: some View {
+        let activeOutgoing = outgoingPageOverride ?? outgoingPage
         let activeBlend = blendOverride ?? blend
         let activeGrowth = barGrowthOverride ?? barGrowth
         VStack(alignment: .leading, spacing: 0) {
@@ -51,66 +98,100 @@ struct NerdsView: View {
                 .padding(.horizontal, 18)
                 .padding(.top, 9)
             ZStack(alignment: .topLeading) {
-                if activeBlend < 1 || page == .numbers {
-                    numbers
+                if let outgoing = activeOutgoing, outgoing != page, activeBlend < 1 {
+                    tabBody(for: outgoing, isActive: false, barGrowth: activeGrowth)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                         .background(Theme.bg)
-                        .allowsHitTesting(page == .numbers)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
                 }
-                if let charts {
-                    GraphsPage(charts: charts, glow: glow, barGrowth: activeGrowth)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                        .background(Theme.bg)
-                        .compositingGroup()
-                        .opacity(Double(min(max(activeBlend, 0), 1)))
-                        .allowsHitTesting(page == .graphs)
-                        .accessibilityHidden(page != .graphs)
-                }
+                tabBody(for: page, isActive: true, barGrowth: activeGrowth)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .background(Theme.bg)
+                    .compositingGroup()
+                    .opacity(activeOutgoing != nil && activeOutgoing != page ? Double(min(max(activeBlend, 0), 1)) : 1)
+                    .allowsHitTesting(true)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .clipped()
         }
         .frame(maxHeight: .infinity, alignment: .top)
         .onChange(of: reduceMotion) { _, reduced in
             guard reduced else { return }
+            outgoingPage = nil
             blendTrack = nil
-            blend = page == .graphs ? 1 : 0
+            blend = 1
             barGrowth = page == .graphs ? 1 : 0
+        }
+    }
+
+    @ViewBuilder
+    private func tabBody(for tab: Page, isActive: Bool, barGrowth: CGFloat) -> some View {
+        switch tab {
+        case .findings:
+            FindingsView(
+                insight: insight,
+                findings: resolvedFindings,
+                learning: resolvedLearning,
+                now: now,
+                calendar: calendar,
+                lowPowerMode: lowPowerMode,
+                isActiveTab: isActive,
+                shouldAnimateProgress: shouldAnimateProgress,
+                onProgressStarted: onProgressStarted,
+                subpage: $findingsSubpage,
+                pageSlideOverride: findingsPageOverride,
+                progressRevealOverride: progressRevealOverride
+            )
+        case .numbers:
+            numbers
+        case .graphs:
+            if let charts {
+                GraphsPage(charts: charts, glow: glow, barGrowth: barGrowth)
+            }
         }
     }
 
     private func selectPage(_ target: Page) {
         guard target != page else { return }
-        page = target
-        let dest = target == .graphs ? 1.0 : 0.0
         if reduceMotion {
+            page = target
+            outgoingPage = nil
             blendTrack = nil
-            blend = CGFloat(dest)
+            blend = 1
             barGrowth = target == .graphs ? 1 : 0
             return
         }
-        let current = blendTrack?.value() ?? Double(blend)
-        let remaining = abs(dest - current)
-        let duration = Motion.seconds(Motion.labTabMs) * remaining
-        blendTrack = Motion.Track(from: current, to: dest, startedAt: .now, duration: duration)
-
-        if target == .graphs {
-            withAnimation(Motion.curve(seconds: duration)) {
-                blend = 1
-            } completion: {
-                if page == .graphs && blend == 1 { blendTrack = nil }
-            }
-            if barGrowth < 1 {
-                withAnimation(Motion.curve(Motion.graphEntryMs)) { barGrowth = 1 }
-            }
+        let now = Date()
+        let current = blendTrack?.value(at: now) ?? Double(blend)
+        let startBlend: Double
+        if target == outgoingPage {
+            outgoingPage = page
+            startBlend = min(max(1 - current, 0), 1)
         } else {
-            withAnimation(Motion.curve(seconds: duration)) {
-                blend = 0
-            } completion: {
-                if page == .numbers && blend == 0 {
-                    barGrowth = 0
-                    blendTrack = nil
-                }
+            outgoingPage = (current < 0.5 ? outgoingPage : nil) ?? page
+            startBlend = 0
+        }
+        page = target
+        var snap = Transaction()
+        snap.disablesAnimations = true
+        withTransaction(snap) {
+            blend = CGFloat(startBlend)
+        }
+        let duration = Motion.seconds(Motion.labTabMs)
+        blendTrack = Motion.Track(from: startBlend, to: 1, startedAt: now, duration: duration)
+
+        withAnimation(Motion.curve(seconds: duration)) {
+            blend = 1
+        } completion: {
+            if page == target && blend == 1 {
+                outgoingPage = nil
+                blendTrack = nil
+                if page != .graphs { barGrowth = 0 }
             }
+        }
+        if target == .graphs && barGrowth < 1 {
+            withAnimation(Motion.curve(Motion.graphEntryMs)) { barGrowth = 1 }
         }
     }
 
