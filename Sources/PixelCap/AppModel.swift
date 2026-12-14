@@ -15,6 +15,13 @@ final class AppModel: ObservableObject {
     @Published private(set) var launchAtLogin = false
     @Published private(set) var daypart = Daypart(at: .now, calendar: .autoupdatingCurrent)
 
+    // For the frontend; see FRONTEND_CONTRACT.md.
+    @Published private(set) var findings: UsageFindings
+    @Published private(set) var learning: LearningProgress
+    @Published private(set) var timeOfDay = TimeOfDay(at: .now, calendar: .autoupdatingCurrent)
+    @Published private(set) var lowPowerMode = ProcessInfo.processInfo.isLowPowerModeEnabled
+    @Published private(set) var events = EventQueue()
+
     private var plan: Plan { insight.plan }
     /// A newer version, ready to install.
     @Published private(set) var update: Release?
@@ -24,6 +31,8 @@ final class AppModel: ObservableObject {
     private var nextUpdateCheck = Date.distantPast
     private let stores: Stores
     private let limiter: ChargeLimiting
+    private let readBattery: () -> BatteryInfo?
+    private let version: AppVersion?
     private let queue = DispatchQueue(label: "com.pixelcap.limiter")
     private var history: UsageHistory
     private var watcher: PowerSourceWatcher?
@@ -31,13 +40,24 @@ final class AppModel: ObservableObject {
     private var lastHealth = Date.distantPast
     private var quitting = false
     private var sceneTimer: Timer?
+    private var watch = BatteryWatch()
+    /// What macOS last confirmed; the outer nil means nothing yet.
+    private var confirmed: Int??
+    private var limitFailed = false
 
-    init(stores: Stores = .standard, limiter: ChargeLimiting = PowerUILimiter()) {
+    init(stores: Stores = .standard, limiter: ChargeLimiting = PowerUILimiter(),
+         readBattery: @escaping () -> BatteryInfo? = BatteryReader.battery, version: AppVersion? = Updater.standard()?.current) {
         self.stores = stores
         self.limiter = limiter
+        self.readBattery = readBattery
+        self.version = version
         settings = stores.loadSettings()
         history = stores.loadHistory()
-        insight = LimitPlanner.explain(history: history, now: .now, calendar: .current)
+        let insight = LimitPlanner.explain(history: history, now: .now, calendar: .current)
+        let findings = UsageFindings(history: history, now: .now, calendar: .current)
+        self.insight = insight
+        self.findings = findings
+        learning = LearningProgress(insight, heavyPeriods: findings.heavyPeriods)
         charts = UsageCharts(history: history, now: .now, calendar: .current)
     }
 
@@ -46,6 +66,7 @@ final class AppModel: ObservableObject {
             try? SMAppService.mainApp.register()
         }
         launchAtLogin = SMAppService.mainApp.status == .enabled
+        noteVersion()
 
         watcher = PowerSourceWatcher { [weak self] in
             MainActor.assumeIsolated { self?.sample() }
@@ -62,7 +83,44 @@ final class AppModel: ObservableObject {
                 MainActor.assumeIsolated { self?.sample(recheck: true) }
             }
         }
+        NotificationCenter.default.addObserver(forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.lowPowerMode = ProcessInfo.processInfo.isLowPowerModeEnabled }
+        }
         sample(recheck: true)
+    }
+
+    // MARK: Events
+
+    /// The most important thing that has happened since the last call, for VOLT
+    /// to react to. Call it only while the panel is open.
+    func takeEvent() -> VoltEvent? {
+        guard !events.isEmpty else { return nil }
+        return events.take(at: .now)
+    }
+
+    private func emit(_ event: VoltEvent) {
+        if !quitting { events.add(event, at: .now) }
+    }
+
+    private func noteVersion() {
+        guard let version, settings.lastVersion != version.description else { return }
+        // Settings without a version were saved before PixelCap kept one.
+        let updated = settings.lastVersion.flatMap(AppVersion.init).map { $0 < version } ?? !stores.isFirstRun
+        settings.lastVersion = version.description
+        save()
+        if updated { emit(.updated(to: version.description)) }
+    }
+
+    /// Each milestone counts once, even if the days behind it later expire.
+    private func noteMilestones() {
+        let reached = learning.milestones
+        let seen = settings.milestones
+        let new = reached.filter { seen?.contains($0.rawValue) != true }
+        guard seen == nil || !new.isEmpty else { return }
+        settings.milestones = (seen ?? []) + new.map(\.rawValue)
+        save()
+        // The first check only notes what an existing owner had already reached.
+        if seen != nil { new.forEach { emit(.learned($0)) } }
     }
 
     /// Picks the backdrop for the current time and wakes up for the next change.
@@ -70,8 +128,11 @@ final class AppModel: ObservableObject {
         let calendar = Calendar.autoupdatingCurrent
         let current = Daypart(at: now, calendar: calendar)
         if current != daypart { daypart = current }
+        let time = TimeOfDay(at: now, calendar: calendar)
+        if time != timeOfDay { timeOfDay = time }
         sceneTimer?.invalidate()
-        guard let next = Daypart.nextChange(after: now, calendar: calendar) else { return }
+        guard let next = [Daypart.nextChange(after: now, calendar: calendar), TimeOfDay.nextChange(after: now, calendar: calendar)]
+            .compactMap({ $0 }).min() else { return }
         let timer = Timer(fire: next, interval: 0, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.updateScene() }
         }
@@ -83,7 +144,10 @@ final class AppModel: ObservableObject {
 
     func select(_ mode: Mode) {
         settings.mode = mode
-        if mode == .off { settings.topUp = nil }
+        if mode == .off, settings.topUp != nil {
+            settings.topUp = nil
+            emit(.topUpCancelled)
+        }
         commit()
     }
 
@@ -97,6 +161,7 @@ final class AppModel: ObservableObject {
 
     func toggleTopUp() {
         settings.topUp = settings.topUp == nil ? TopUp() : nil
+        emit(settings.topUp == nil ? .topUpCancelled : .topUpStarted)
         commit()
     }
 
@@ -181,7 +246,7 @@ final class AppModel: ObservableObject {
         temperature = BatteryReader.temperature()
         cycles = BatteryReader.cycles()
         refreshHealth()
-        guard let now = BatteryReader.battery() else { return }
+        guard let now = readBattery() else { return }
         let plugChanged = battery?.onAC != now.onAC
         battery = now
         remember(now)
@@ -192,13 +257,18 @@ final class AppModel: ObservableObject {
             settings.topUp = topUp
             save()
         }
+        if topUpEnded { emit(now.onAC ? .topUpCompleted : .topUpCancelled) }
         if recheck || plugChanged || topUpEnded || abs(Date.now.timeIntervalSince(lastPlanned)) >= 3600 {
             lastPlanned = .now
             insight = LimitPlanner.explain(history: history, now: .now, calendar: .current, pluggedIn: now.onAC)
+            findings = UsageFindings(history: history, now: .now, calendar: .current)
+            learning = LearningProgress(insight, heavyPeriods: findings.heavyPeriods)
+            noteMilestones()
             charts = UsageCharts(history: history, now: .now, calendar: .current)
             apply(LimitPolicy.target(settings, planned: plan.limit))
             remindToPlugIn(now)
         }
+        watch.read(now, limit: LimitPolicy.target(settings, planned: plan.limit)).forEach(emit)
         if topUpEnded, now.onAC, now.percent >= 100, settings.reminders == true { Notifier.send(.toppedUp) }
     }
 
@@ -266,9 +336,19 @@ final class AppModel: ObservableObject {
             }
             DispatchQueue.main.async {
                 self.problem = failure
+                self.noteApplied(target, failed: failure != nil)
                 done?()
             }
         }
+    }
+
+    /// Routine re-checks confirm the same limit again, so only a change counts.
+    private func noteApplied(_ target: Int?, failed: Bool) {
+        if failed { return limitFailed = true }
+        let changed = limitFailed || confirmed.map { $0 != target } ?? false
+        (confirmed, limitFailed) = (.some(target), false)
+        // Skip limits the owner has already moved on from.
+        if changed, target == LimitPolicy.target(settings, planned: plan.limit) { emit(.limitApplied(target)) }
     }
 
     /// Leaves a safe limit behind, then calls `done`.

@@ -19,6 +19,24 @@ public enum Daypart: Sendable {
     }
 }
 
+/// A finer clock than `Daypart`, at fixed hours: real sunrise times would need
+/// the owner's location.
+public enum TimeOfDay: Int, CaseIterable, Sendable {
+    /// Each case's value is the hour it starts.
+    case morning = 7, afternoon = 12, evening = 17, night = 21
+
+    public init(at date: Date, calendar: Calendar) {
+        let hour = calendar.component(.hour, from: date)
+        self = Self.allCases.last { $0.rawValue <= hour } ?? .night
+    }
+
+    public static func nextChange(after date: Date, calendar: Calendar) -> Date? {
+        allCases
+            .compactMap { calendar.nextDate(after: date, matching: DateComponents(hour: $0.rawValue, minute: 0, second: 0), matchingPolicy: .nextTime) }
+            .min()
+    }
+}
+
 /// VOLT's pose. It sets the mood and the panel's glow colour; `StatusLabel`
 /// remains the precise description of what the battery is doing.
 public enum Pose: String, CaseIterable, Sendable {

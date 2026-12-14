@@ -24,6 +24,11 @@ public struct Settings: Codable, Equatable, Sendable {
     /// Optional so that settings saved before reminders existed still load.
     public var reminders: Bool?
     public var lastPlugInReminder: Date?
+    /// `LearningMilestone`s already celebrated; nil until first checked. Plain
+    /// text, so an older version can still load settings that name a newer one.
+    public var milestones: [String]?
+    /// The version that last ran, to notice an update.
+    public var lastVersion: String?
 
     public enum Invalid: Error, Equatable { case limit(Int), version(Int) }
 
