@@ -13,6 +13,11 @@ public struct Reminder: Equatable, Sendable {
 
     public static let toppedUp = Reminder(title: "Topped up", body: "You're at 100%. Unplug whenever you like.")
 
+    /// The battery has just become low, as `VoltEvent.batteryLow` judges it.
+    public static func low(_ percent: Int) -> Reminder {
+        Reminder(title: "Time to charge", body: "You're at \(percent)%. Plugging in now is easier on your battery than running it down.")
+    }
+
     /// Asks for the charger when a busy stretch is coming that the battery
     /// won't cover. `target` is the limit in force, or nil when there's none.
     public static func plugIn(_ insight: Insight, battery: BatteryInfo, target: Int?, lastSent: Date?, now: Date, calendar: Calendar) -> Reminder? {

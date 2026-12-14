@@ -63,3 +63,8 @@ private func remind(_ percent: Int, onAC: Bool = false, reason: Plan.Reason = .b
     #expect(reminder(morning)?.title == "Plug in before 2PM")
     #expect(reminder(at(2026, 12, 9, 9)) == nil)
 }
+
+@Test func lowBatteryReminderSaysHowLow() {
+    #expect(Reminder.low(20).title == "Time to charge")
+    #expect(Reminder.low(17).body.hasPrefix("You're at 17%."))
+}

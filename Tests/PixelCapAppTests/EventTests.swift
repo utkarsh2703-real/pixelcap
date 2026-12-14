@@ -22,10 +22,11 @@ import Testing
         let stores = Stores(folder: FileManager.default.temporaryDirectory.appending(path: "PixelCapEvents-\(UUID().uuidString)"))
         let limiter = FakeLimiter()
         var battery: BatteryInfo? = BatteryInfo(percent: 70, onAC: true, isCharging: true)
+        var reminders: [Reminder] = []
         deinit { try? FileManager.default.removeItem(at: stores.folder) }
 
         @MainActor func model(version: String? = nil) -> AppModel {
-            AppModel(stores: stores, limiter: limiter, readBattery: { self.battery }, version: version.flatMap(AppVersion.init))
+            AppModel(stores: stores, limiter: limiter, readBattery: { self.battery }, version: version.flatMap(AppVersion.init), notify: { self.reminders.append($0) })
         }
     }
 
@@ -210,6 +211,30 @@ import Testing
         _ = await events(model, rig)
         await withCheckedContinuation { done in model.prepareToQuit { done.resume() } }
         #expect(await events(model, rig) == [])
+    }
+
+    @Test(arguments: [Mode.auto, .manual, .off]) func remindsOnceWhenTheBatteryGetsLow(mode: Mode) throws {
+        let rig = Rig()
+        var settings = Settings.defaults
+        (settings.mode, settings.reminders) = (mode, true)
+        try rig.stores.save(settings)
+        let model = rig.model()
+        for percent in [30, 21] { set(rig, model, percent, ac: false) }
+        #expect(rig.reminders.isEmpty)
+        // Bouncing around 20% is still the same low battery.
+        for percent in [20, 19, 21, 20, 12, 5] { set(rig, model, percent, ac: false) }
+        #expect(rig.reminders == [.low(20)])
+        // Charging and running down again is a new one, even after sleeping past 20%.
+        set(rig, model, 18, charging: true)
+        set(rig, model, 60, ac: false)
+        set(rig, model, 14, ac: false)
+        #expect(rig.reminders == [.low(20), .low(14)])
+    }
+
+    @Test func noLowBatteryReminderUnlessTurnedOn() {
+        let rig = Rig(), model = rig.model()
+        for percent in [30, 20, 10] { set(rig, model, percent, ac: false) }
+        #expect(rig.reminders.isEmpty)
     }
 
     @Test func noBatteryMeansNoEvents() async {

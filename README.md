@@ -7,7 +7,7 @@ A pixel-art menu bar app that looks after your MacBook's battery. It keeps the c
 - **OFF** hands charging back to macOS.
 - **TOP UP TO 100%** charges fully once, then goes back to your limit.
 
-Turn on **REMINDERS** in the **···** menu and PixelCap tells you to plug in when a heavy stretch is coming and your battery won't cover it, and when a top up is done.
+Turn on **REMINDERS** in the **···** menu and PixelCap tells you to plug in when a heavy stretch is coming and your battery won't cover it, when the battery drops to 20%, and when a top up is done.
 
 The panel stars VOLT, who reacts to your battery on a rooftop that changes from morning to afternoon, evening and night with your clock.
 
