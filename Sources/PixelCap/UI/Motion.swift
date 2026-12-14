@@ -2,8 +2,8 @@ import AppKit
 import PixelCapCore
 import SwiftUI
 
-/// Shared timing, curves, snapping, and pure geometry for Phase 1 motion.
-/// Numeric values match Design/Phase1/motion-values.json.
+/// Shared timing, curves, snapping, and pure geometry for Phase 1 & 2 motion.
+/// Numeric values match Design/Phase1/motion-values.json and Design/Phase2/motion-values.json.
 enum Motion {
     // MARK: - Durations (ms)
 
@@ -28,12 +28,20 @@ enum Motion {
     static let graphEntryMs = 220
     static let graphHighlightInMs = 60
     static let graphHighlightOutMs = 60
+    static let findingsPageMs = 180
+    static let progressFillMs = 240
+    static let bannerEnterMs = 160
+    static let bannerHoldMs = 3000
+    static let bannerExitMs = 120
 
     static let standardCurve: (Double, Double, Double, Double) = (0.2, 0, 0.2, 1)
     static let genieCurve: (Double, Double, Double, Double) = (0, 0, 1, 1)
     static let pageSlideDistance: CGFloat = 24
+    static let findingsPageDistance: CGFloat = 16
+    static let bannerOffsetY: CGFloat = 8
     static let menuHeight: CGFloat = 154
     static let menuDimmerOpacity: Double = 0.35
+    static let labTabPanelEdges: [CGFloat] = [18, 112.5, 207.5, 302]
 
     static func seconds(_ ms: Int) -> Double { Double(ms) / 1000 }
 
@@ -101,6 +109,12 @@ enum Motion {
 
     // MARK: - Pure geometry
 
+    /// Snapped local edge positions for `count` tabs across `width` pt.
+    static func tabEdges(count: Int, width: CGFloat) -> [CGFloat] {
+        guard count > 0 else { return [] }
+        return (0...count).map { snap(width * CGFloat($0) / CGFloat(count)) }
+    }
+
     /// Selector bounds inside a container of `width` pt (panel x = origin + local).
     static func tabBounds(index: Int, count: Int, width: CGFloat) -> (left: CGFloat, right: CGFloat) {
         guard count > 0 else { return (0, 0) }
@@ -108,6 +122,38 @@ enum Motion {
         let left = snap(width * CGFloat(clamped) / CGFloat(count))
         let right = snap(width * CGFloat(clamped + 1) / CGFloat(count))
         return (left, right)
+    }
+
+    /// Interpolates indicator edges across adjacent pairs of `edges` using a fractional tab index.
+    static func tabIndicatorBounds(fractionalIndex: CGFloat, edges: [CGFloat]) -> (left: CGFloat, right: CGFloat) {
+        let count = edges.count - 1
+        guard count > 0 else { return (0, 0) }
+        if count == 1 { return (snap(edges[0]), snap(edges[1])) }
+        let clamped = min(max(Double(fractionalIndex), 0), Double(count - 1))
+        let index = min(Int(floor(clamped)), count - 2)
+        let frac = clamped - Double(index)
+        let left = snap(lerp(edges[index], edges[index + 1], frac))
+        let right = snap(lerp(edges[index + 1], edges[index + 2], frac))
+        return (left, right)
+    }
+
+    /// Findings subpage slide offsets and weights for `progress` in 0...1 (0 = routine, 1 = habits).
+    static func findingsPageSlide(progress: Double) -> (routineX: CGFloat, routineOpacity: Double, habitsX: CGFloat, habitsOpacity: Double) {
+        let p = min(max(progress, 0), 1)
+        return (snap(-findingsPageDistance * CGFloat(p)), 1 - p, snap(findingsPageDistance * CGFloat(1 - p)), p)
+    }
+
+    /// Discrete count of lit learning blocks at `elapsedMs` within the 240 ms reveal.
+    static func progressLitBlocks(earned: Int, elapsedMs: Double) -> Int {
+        guard earned > 0, elapsedMs > 0 else { return 0 }
+        if elapsedMs >= Double(progressFillMs) { return earned }
+        return min(earned, Int(floor(Double(earned) * elapsedMs / Double(progressFillMs) + 1e-9)))
+    }
+
+    /// Milestone banner offset and opacity for `progress` in 0...1 (0 = hidden below slot, 1 = resting at y 164).
+    static func bannerTransform(progress: Double) -> (offsetY: CGFloat, opacity: Double) {
+        let p = min(max(progress, 0), 1)
+        return (snap(bannerOffsetY * CGFloat(1 - p)), p)
     }
 
     /// Mode selector bounds in panel coordinates (x 20...300).
@@ -235,19 +281,30 @@ final class PanelSession: ObservableObject {
     }
 
     @Published private(set) var meterPhase: MeterPhase = .settled
+    @Published private(set) var isLanded = false
     weak var window: PanelWindow?
     var pageSlide: (track: Motion.Track, enteringNerds: Bool)?
 
     func prepareForOpeningCapture() {
+        isLanded = false
         meterPhase = .capturingOpen
     }
 
     func startOpeningFill() {
         meterPhase = .openingFill(deadline: Date().addingTimeInterval(Motion.seconds(Motion.batteryOpenMs)))
+        isLanded = true
     }
 
     func setSettled() {
         meterPhase = .settled
+    }
+
+    func markLanded() {
+        isLanded = true
+    }
+
+    func markClosed() {
+        isLanded = false
     }
 
     /// Visual X offset of the currently active page during a 02 slide, or 0 at rest.
@@ -268,6 +325,10 @@ private struct PanelSessionKey: EnvironmentKey {
     static let defaultValue: PanelSession? = nil
 }
 
+private struct PanelLandedKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
 extension EnvironmentValues {
     var meterPhase: PanelSession.MeterPhase {
         get { self[MeterPhaseKey.self] }
@@ -277,5 +338,10 @@ extension EnvironmentValues {
     var panelSession: PanelSession? {
         get { self[PanelSessionKey.self] }
         set { self[PanelSessionKey.self] = newValue }
+    }
+
+    var panelLanded: Bool {
+        get { self[PanelLandedKey.self] }
+        set { self[PanelLandedKey.self] = newValue }
     }
 }
