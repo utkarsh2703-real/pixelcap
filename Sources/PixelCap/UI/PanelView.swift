@@ -64,10 +64,23 @@ struct LivePanel: View {
 struct PanelView: View {
     var state: PanelState
     var actions = PanelActions()
-    @State var menuOpen = false
-    @State var nerdsOpen = false
+    @State var menuOpen: Bool
+    @State var nerdsOpen: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var displayedGlow: Glow
+    @State private var glowTarget: Pose
+    @State private var glowTask: Task<Void, Never>?
 
-    private var glow: Glow { Glow(state.pose) }
+    init(state: PanelState, actions: PanelActions = PanelActions(), menuOpen: Bool = false, nerdsOpen: Bool = false) {
+        self.state = state
+        self.actions = actions
+        _menuOpen = State(initialValue: menuOpen)
+        _nerdsOpen = State(initialValue: nerdsOpen)
+        _displayedGlow = State(initialValue: Glow(state.pose))
+        _glowTarget = State(initialValue: state.pose)
+    }
+
+    private var glow: Glow { displayedGlow }
     private var adjustable: Bool { state.mode == .manual && !state.toppingUp }
 
     var body: some View {
@@ -80,8 +93,45 @@ struct PanelView: View {
         }
         .frame(width: 320, height: 516)
         .background(Theme.bg)
+        .onChange(of: state.pose) { _, newPose in transitionGlow(to: newPose) }
+        .onChange(of: reduceMotion) { _, reduced in
+            guard reduced else { return }
+            cancelGlowTransition(resolveTo: state.pose)
+        }
+        .onDisappear { cancelGlowTransition(resolveTo: state.pose) }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in menuOpen = false }
-        .onReceive(NotificationCenter.default.publisher(for: PanelWindow.didHide)) { _ in (menuOpen, nerdsOpen) = (false, false) }
+        .onReceive(NotificationCenter.default.publisher(for: PanelWindow.didHide)) { _ in
+            (menuOpen, nerdsOpen) = (false, false)
+            cancelGlowTransition(resolveTo: state.pose)
+        }
+    }
+
+    private func transitionGlow(to newPose: Pose) {
+        guard newPose != glowTarget else { return }
+        glowTarget = newPose
+        glowTask?.cancel()
+        let destination = Glow(newPose)
+        if reduceMotion || displayedGlow == destination {
+            displayedGlow = destination
+            glowTask = nil
+            return
+        }
+        let source = displayedGlow
+        glowTask = Task { @MainActor in
+            for step in 1...Motion.glowSteps {
+                try? await Task.sleep(for: .milliseconds(Motion.glowStepMs))
+                guard !Task.isCancelled else { return }
+                displayedGlow = Glow.stepped(source, to: destination, step: step)
+            }
+            glowTask = nil
+        }
+    }
+
+    private func cancelGlowTransition(resolveTo pose: Pose) {
+        glowTask?.cancel()
+        glowTask = nil
+        glowTarget = pose
+        displayedGlow = Glow(pose)
     }
 
     private var main: some View {
