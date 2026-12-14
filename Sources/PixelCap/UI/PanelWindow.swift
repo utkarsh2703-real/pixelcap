@@ -105,12 +105,11 @@ final class PanelWindow: NSPanel {
             NotificationCenter.default.post(name: Self.didHide, object: self)
             return
         }
+        session.markClosed()
         if animated, startGenie(opening: false, emptyMeter: false) {
             orderOut(nil)
-            session.markClosed()
             return
         }
-        session.markClosed()
         session.setSettled()
         orderOut(nil)
         NotificationCenter.default.post(name: Self.didHide, object: self)

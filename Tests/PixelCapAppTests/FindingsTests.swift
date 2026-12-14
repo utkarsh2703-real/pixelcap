@@ -621,6 +621,7 @@ extension AppTests {
             @Published var state: PanelState
             @Published var events = EventQueue()
             var taken: [VoltEvent] = []
+            var shownBanners: [LearningMilestone] = []
             var actionLog: [String] = []
 
             init(_ state: PanelState) { self.state = state }
@@ -645,7 +646,8 @@ extension AppTests {
                     actions: PanelActions(select: { harness.actionLog.append($0.rawValue) }),
                     events: harness.events,
                     takeEvent: { harness.take() },
-                    bannerHoldMs: holdMs
+                    bannerHoldMs: holdMs,
+                    onBannerStart: { harness.shownBanners.append($0) }
                 )
             }
         }
@@ -675,22 +677,23 @@ extension AppTests {
         #expect(countMatchingPixels(in: openPic, rect: bannerTopBorder, target: cyan) == 0)
         #expect(harness.taken.isEmpty, "must not dequeue before panel lands")
 
-        // Once landed, first milestone is dequeued and displayed (skipping .chargerConnected).
+        // Once landed + 240 ms delay, opening batch drains to nil, displaying first milestone first.
         let firstShown = await waitUntil(timeoutMs: 3000) {
-            guard harness.taken.contains(.learned(.weekdaysHalfway)), let img = panel.picture() else { return false }
+            guard harness.shownBanners == [.weekdaysHalfway], let img = panel.picture() else { return false }
             return self.countMatchingPixels(in: img, rect: bannerTopBorder, target: cyan) > 0
         }
         #expect(firstShown)
-        // Second milestone waits until the first finishes.
-        #expect(!harness.taken.contains(.learned(.weekdaysReady)))
+        // Phase 3 drains the batch synchronously; second milestone waits in the view's banner queue.
+        #expect(harness.taken.contains(.learned(.weekdaysReady)))
+        #expect(harness.shownBanners == [.weekdaysHalfway])
 
         // Clicking AUTO while banner is visible still works (banner never blocks clicks).
         try await sendClick(to: panel, x: 66, yFromTop: 409)
         #expect(harness.actionLog == ["auto"])
 
-        // After first finishes, second milestone is automatically taken and shown.
+        // After first finishes, second milestone automatically displays in order.
         let secondShown = await waitUntil(timeoutMs: 3000) {
-            harness.taken.contains(.learned(.weekdaysReady))
+            harness.shownBanners == [.weekdaysHalfway, .weekdaysReady]
         }
         #expect(secondShown)
         // Wait for second banner to finish and disappear.
@@ -727,19 +730,20 @@ extension AppTests {
         // Clearing error advances to the NEXT queued milestone (.weekendReady), never replaying the interrupted one.
         harness.state.problem = nil
         let nextAfterReplacement = await waitUntil(timeoutMs: 2000) {
-            harness.taken.contains(.learned(.weekendReady))
+            harness.shownBanners.contains(.weekendReady)
         }
         #expect(nextAfterReplacement)
-        #expect(harness.taken.filter { $0 == .learned(.weekendHalfway) }.count == 1)
+        #expect(harness.shownBanners.filter { $0 == .weekendHalfway }.count == 1)
 
-        // 3. Opening menu ends the visible banner immediately; pending milestone waits until menu closes.
-        harness.enqueue(.learned(.routineFound))
+        // 3. Opening menu ends the visible banner immediately; milestones arriving while menu is open wait.
         try await sendClick(to: panel, x: 284, yFromTop: 22) // open menu
         let menuEndedBanner = await waitUntil(timeoutMs: 2000) {
             guard let img = panel.picture() else { return false }
             return self.countMatchingPixels(in: img, rect: bannerTopBorder, target: cyan) == 0
         }
         #expect(menuEndedBanner)
+        harness.enqueue(.learned(.routineFound))
+        try await Task.sleep(for: .milliseconds(80))
         #expect(!harness.taken.contains(.learned(.routineFound)))
 
         // Navigate to For the Nerds from menu -> milestone still waits while on Nerds!
@@ -750,7 +754,7 @@ extension AppTests {
         // Return Back to Main -> pending milestone now plays!
         try await sendClick(to: panel, x: 20, yFromTop: 19)
         let playedOnReturn = await waitUntil(timeoutMs: 2500) {
-            harness.taken.contains(.learned(.routineFound))
+            harness.shownBanners.contains(.routineFound)
         }
         #expect(playedOnReturn)
 
