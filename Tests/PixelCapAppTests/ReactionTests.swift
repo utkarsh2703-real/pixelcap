@@ -471,4 +471,496 @@ import Testing
         #expect(midOut == .init(cancelReaction: true))
         #expect(qMid.activeReaction == nil && qMid.activeBanner == .weekendReady)
     }
+
+    @Test func uiHasSingleTakeEventConsumerAndNoCanvasInReactions() throws {
+        let uiFolder = Self.repoRoot.appending(path: "Sources/PixelCap/UI")
+        let files = try FileManager.default.contentsOfDirectory(at: uiFolder, includingPropertiesForKeys: nil)
+            .filter { $0.pathExtension == "swift" }
+        var callCount = 0
+        for file in files {
+            let source = try String(contentsOf: file, encoding: .utf8)
+            if file.lastPathComponent == "VoltReactionView.swift" {
+                #expect(!source.contains("Canvas("), "VoltReactionView must animate Shapes, never Canvas")
+            }
+            // Count actual invocations of takeEvent() (excluding LivePanel forwarding closure `model.takeEvent()`).
+            let lines = source.components(separatedBy: .newlines)
+            for line in lines where line.contains("takeEvent()") && !line.contains("model.takeEvent()") {
+                callCount += 1
+            }
+        }
+        #expect(callCount == 1, "expected exactly one takeEvent() consumer in UI/, found \(callCount)")
+    }
+}
+
+// MARK: - Live-window Phase 3 UI tests (serialized in AppTests)
+
+extension AppTests {
+    private static var phase3DisplayAwake: Bool { !NSScreen.screens.isEmpty && Notifier.ownerCanSee }
+
+    private static var phase3Resources: URL {
+        URL(filePath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appending(path: "Resources")
+    }
+
+    private final class ReactionHarness: ObservableObject {
+        @Published var state: PanelState
+        @Published var events = EventQueue()
+        @Published var reduceMotion: Bool? = nil
+        var taken: [VoltEvent] = []
+        var reactionLog: [VoltReaction?] = []
+        var activeReaction: VoltReaction? = nil
+        var shownBanners: [LearningMilestone] = []
+        var actionLog: [String] = []
+
+        init(_ state: PanelState) { self.state = state }
+
+        func enqueue(_ event: VoltEvent) {
+            events.add(event, at: .now)
+        }
+
+        func take() -> VoltEvent? {
+            guard let next = events.take(at: .now) else { return nil }
+            taken.append(next)
+            return next
+        }
+    }
+
+    private struct ReactionHarnessPanel: View {
+        @ObservedObject var harness: ReactionHarness
+        var bannerHoldMs: Int = 220
+        var landingDelayMs: Int = VoltReaction.landingDelayMs
+
+        var body: some View {
+            PanelView(
+                state: harness.state,
+                actions: PanelActions(select: { harness.actionLog.append($0.rawValue) }),
+                events: harness.events,
+                takeEvent: { harness.take() },
+                reduceMotionOverride: harness.reduceMotion,
+                bannerHoldMs: bannerHoldMs,
+                landingDelayMs: landingDelayMs,
+                onReactionChange: { reaction in
+                    harness.activeReaction = reaction
+                    harness.reactionLog.append(reaction)
+                },
+                onBannerStart: { milestone in
+                    harness.shownBanners.append(milestone)
+                }
+            )
+        }
+    }
+
+    private func reactionTestState(
+        pose: Pose = .holding,
+        problem: PanelState.Problem? = nil,
+        lowPowerMode: Bool = false
+    ) -> PanelState {
+        let insight = LimitPlanner.explain(history: UsageHistory(), now: .now, calendar: .current)
+        let charts = UsageCharts(history: UsageHistory(), now: .now, calendar: .current)
+        let battery: BatteryInfo
+        let status: StatusLabel
+        let temp: Double
+        switch pose {
+        case .holding:
+            battery = BatteryInfo(percent: 85, onAC: true, isCharging: false)
+            status = .holding
+            temp = 29.5
+        case .charging:
+            battery = BatteryInfo(percent: 62, onAC: true, isCharging: true)
+            status = .charging
+            temp = 32.5
+        case .low:
+            battery = BatteryInfo(percent: 17, onAC: false, isCharging: false)
+            status = .onBattery
+            temp = 28.5
+        case .hot:
+            battery = BatteryInfo(percent: 72, onAC: true, isCharging: true)
+            status = .charging
+            temp = 41.5
+        }
+        return PanelState(
+            battery: battery,
+            status: status,
+            health: 96,
+            cycles: 127,
+            temperature: temp,
+            mode: .auto,
+            limit: 85,
+            reason: "80% IS ENOUGH TODAY",
+            toppingUp: false,
+            launchAtLogin: true,
+            problem: problem,
+            daypart: .night,
+            insight: insight,
+            charts: charts,
+            lowPowerMode: lowPowerMode
+        )
+    }
+
+    @MainActor
+    private func waitForCondition(timeoutMs: Int = 3500, _ condition: @escaping () -> Bool) async -> Bool {
+        let steps = max(1, timeoutMs / 15)
+        for _ in 0..<steps {
+            if condition() { return true }
+            try? await Task.sleep(for: .milliseconds(15))
+        }
+        return condition()
+    }
+
+    @MainActor
+    private func clickPanel(_ panel: PanelWindow, x: CGFloat, yFromTop: CGFloat, delayMs: Int = 30) async throws {
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            let event = try #require(NSEvent.mouseEvent(
+                with: type,
+                location: NSPoint(x: x, y: 516 - yFromTop),
+                modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: panel.windowNumber,
+                context: nil,
+                eventNumber: 0,
+                clickCount: 1,
+                pressure: 1
+            ))
+            panel.sendEvent(event)
+            try await Task.sleep(for: .milliseconds(delayMs))
+        }
+    }
+
+    private func reactionPixels(in image: CGImage, rect: CGRect, target: Motion.RGB, tolerance: Int = 20) -> Int {
+        let width = image.width
+        let height = image.height
+        let scaleX = CGFloat(width) / 320
+        let scaleY = CGFloat(height) / 516
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        let ctx = CGContext(
+            data: &pixels, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        )!
+        ctx.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+
+        let x0 = max(0, Int(floor(rect.minX * scaleX)))
+        let x1 = min(width, Int(ceil(rect.maxX * scaleX)))
+        let y0 = max(0, Int(floor(rect.minY * scaleY)))
+        let y1 = min(height, Int(ceil(rect.maxY * scaleY)))
+        var count = 0
+        for y in y0..<y1 {
+            for x in x0..<x1 {
+                let offset = (y * width + x) * 4
+                let dr = abs(Int(pixels[offset]) - Int(target.r))
+                let dg = abs(Int(pixels[offset + 1]) - Int(target.g))
+                let db = abs(Int(pixels[offset + 2]) - Int(target.b))
+                if dr <= tolerance && dg <= tolerance && db <= tolerance { count += 1 }
+            }
+        }
+        return count
+    }
+
+    @Test(.enabled(if: phase3DisplayAwake)) @MainActor func reactionOpeningDelayReversedOpeningPixelsClickThroughAndCleanup() async throws {
+        Art.folder = Self.phase3Resources.appending(path: "Art")
+        let visible = try #require(NSScreen.screens.first).visibleFrame
+        let icon = NSRect(x: visible.midX, y: visible.maxY, width: 22, height: 22)
+
+        let harness = ReactionHarness(reactionTestState(pose: .holding))
+        harness.enqueue(.updated(to: "0.9.0"))
+        let panel = PanelWindow(rootView: ReactionHarnessPanel(harness: harness))
+        defer { panel.hide(animated: false) }
+
+        let cyan = Glow(.holding).mainRGB
+        // Chevron lane on night sky (no cyan in night backdrop at x 60..82, y 58..130).
+        let chevronRect = CGRect(x: 60, y: 58, width: 22, height: 72)
+
+        // 1. Reversed opening cancels before landing: never takes event or starts reaction.
+        panel.show(below: icon, visible: visible, animated: true)
+        let openingPic = try #require(panel.genie?.picture)
+        #expect(reactionPixels(in: openingPic, rect: chevronRect, target: cyan) == 0)
+        try await Task.sleep(for: .milliseconds(60))
+        panel.hide(animated: true)
+        let reverseDone = await waitForCondition(timeoutMs: 2500) { panel.genie == nil && !panel.isOpen }
+        #expect(reverseDone)
+        try await Task.sleep(for: .milliseconds(320))
+        #expect(harness.taken.isEmpty && harness.reactionLog.isEmpty)
+
+        // 2. Full animated opening waits 240 ms AFTER landing (session.isLanded), not from click.
+        panel.show(below: icon, visible: visible, animated: true)
+        let geniePic = try #require(panel.genie?.picture)
+        #expect(reactionPixels(in: geniePic, rect: chevronRect, target: cyan) == 0)
+        #expect(harness.taken.isEmpty)
+
+        let landed = await waitForCondition(timeoutMs: 2500) { panel.session.isLanded }
+        #expect(landed)
+        let landedAt = Date()
+        // Immediately on landing, 240 ms delay has not elapsed yet -> must not have consumed yet.
+        #expect(harness.taken.isEmpty)
+
+        let started = await waitForCondition(timeoutMs: 2500) { harness.activeReaction == .systemUpgrade }
+        let waitedMs = Date().timeIntervalSince(landedAt) * 1000
+        #expect(started)
+        #expect(waitedMs >= 180, "expected >= 240ms landing wait (with margin), got \(waitedMs)ms")
+        #expect(harness.taken == [.updated(to: "0.9.0")])
+
+        // Mid-reaction: chevron pixels actually render on screen, and clicks pass through to controls!
+        let sawChevrons = await waitForCondition(timeoutMs: 1500) {
+            guard let img = panel.picture() else { return false }
+            return self.reactionPixels(in: img, rect: chevronRect, target: cyan) > 0
+        }
+        #expect(sawChevrons)
+        try await clickPanel(panel, x: 66, yFromTop: 409) // AUTO
+        #expect(harness.actionLog == ["auto"])
+
+        // After 900 ms reaction completes: activeReaction returns to nil and effects unmount completely.
+        let finished = await waitForCondition(timeoutMs: 2500) {
+            guard harness.activeReaction == nil, let img = panel.picture() else { return false }
+            return self.reactionPixels(in: img, rect: chevronRect, target: cyan) == 0
+        }
+        #expect(finished)
+
+        // 3. Already open and settled: fresh event starts immediately (no 240 ms wait).
+        let freshSentAt = Date()
+        harness.enqueue(.topUpCompleted)
+        let freshStarted = await waitForCondition(timeoutMs: 1500) { harness.activeReaction == .victory }
+        #expect(freshStarted)
+        #expect(Date().timeIntervalSince(freshSentAt) < 0.2)
+    }
+
+    @Test(.enabled(if: phase3DisplayAwake)) @MainActor func reactionMidwayPoseSwapsAndWarningCancellations() async throws {
+        Art.folder = Self.phase3Resources.appending(path: "Art")
+        let visible = try #require(NSScreen.screens.first).visibleFrame
+        let icon = NSRect(x: visible.midX, y: visible.maxY, width: 22, height: 22)
+
+        let harness = ReactionHarness(reactionTestState(pose: .holding))
+        let panel = PanelWindow(rootView: ReactionHarnessPanel(harness: harness))
+        defer { panel.hide(animated: false) }
+        panel.show(below: icon, visible: visible, animated: false)
+        let landed = await waitForCondition { panel.session.isLanded }
+        #expect(landed)
+
+        let cyan = Glow(.holding).mainRGB
+        let lime = Glow(.charging).mainRGB
+        let chevronRect = CGRect(x: 60, y: 58, width: 22, height: 72)
+
+        // 1. holding -> charging mid-reaction continues on original timeline and recolours immediately to lime!
+        harness.enqueue(.updated(to: "0.9.0"))
+        let sawCyanChevrons = await waitForCondition(timeoutMs: 1500) {
+            guard harness.activeReaction == .systemUpgrade, let img = panel.picture() else { return false }
+            return self.reactionPixels(in: img, rect: chevronRect, target: cyan) > 0
+        }
+        #expect(sawCyanChevrons)
+
+        let startsBeforeSwap = harness.reactionLog.compactMap { $0 }.count
+        harness.state = reactionTestState(pose: .charging)
+        let sawLimeChevrons = await waitForCondition(timeoutMs: 1500) {
+            guard harness.activeReaction == .systemUpgrade, let img = panel.picture() else { return false }
+            return self.reactionPixels(in: img, rect: chevronRect, target: lime) > 0
+                && self.reactionPixels(in: img, rect: chevronRect, target: cyan) == 0
+        }
+        #expect(sawLimeChevrons)
+        #expect(harness.reactionLog.compactMap { $0 }.count == startsBeforeSwap) // no restart!
+
+        // Wait for finish.
+        let upgradeDone = await waitForCondition(timeoutMs: 2500) { harness.activeReaction == nil }
+        #expect(upgradeDone)
+
+        // 2. chargerConnected (holding -> charging at ~120 ms) continues without restart.
+        harness.state = reactionTestState(pose: .holding)
+        try await Task.sleep(for: .milliseconds(30))
+        harness.enqueue(.chargerConnected)
+        let surgeStarted = await waitForCondition(timeoutMs: 1000) { harness.activeReaction == .tinyPowerSurge }
+        #expect(surgeStarted)
+        let surgeStarts = harness.reactionLog.compactMap { $0 }.count
+        try await Task.sleep(for: .milliseconds(120))
+        harness.state = reactionTestState(pose: .charging)
+        let surgeDone = await waitForCondition(timeoutMs: 1500) { harness.activeReaction == nil }
+        #expect(surgeDone)
+        #expect(harness.reactionLog.compactMap { $0 }.count == surgeStarts)
+
+        // 3. Entering hot ends ANY running reaction immediately.
+        harness.state = reactionTestState(pose: .holding)
+        try await Task.sleep(for: .milliseconds(30))
+        harness.enqueue(.topUpCompleted)
+        let victoryStarted = await waitForCondition(timeoutMs: 1500) { harness.activeReaction == .victory }
+        #expect(victoryStarted)
+        harness.state = reactionTestState(pose: .hot)
+        let hotCancelled = await waitForCondition(timeoutMs: 1000) { harness.activeReaction == nil }
+        #expect(hotCancelled)
+
+        // 4. Entering low ends non-batteryLow reactions, but preserves batteryLow!
+        harness.state = reactionTestState(pose: .holding)
+        try await Task.sleep(for: .milliseconds(30))
+        harness.enqueue(.topUpCompleted)
+        let victory2 = await waitForCondition(timeoutMs: 1500) { harness.activeReaction == .victory }
+        #expect(victory2)
+        harness.state = reactionTestState(pose: .low)
+        let lowCancelledVictory = await waitForCondition(timeoutMs: 1000) { harness.activeReaction == nil }
+        #expect(lowCancelledVictory)
+
+        harness.state = reactionTestState(pose: .holding)
+        try await Task.sleep(for: .milliseconds(30))
+        harness.enqueue(.batteryLow(18))
+        let struggleStarted = await waitForCondition(timeoutMs: 1500) { harness.activeReaction == .powerStruggle }
+        #expect(struggleStarted)
+        harness.state = reactionTestState(pose: .low)
+        try await Task.sleep(for: .milliseconds(80))
+        #expect(harness.activeReaction == .powerStruggle) // NOT cancelled by entering low!
+        harness.state = reactionTestState(pose: .hot)
+        let hotCancelledStruggle = await waitForCondition(timeoutMs: 1000) { harness.activeReaction == nil }
+        #expect(hotCancelledStruggle) // IS cancelled by entering hot!
+    }
+
+    @Test(.enabled(if: phase3DisplayAwake)) @MainActor func reactionInterruptionsPriorityReplacementCloseReopenAndSuppression() async throws {
+        Art.folder = Self.phase3Resources.appending(path: "Art")
+        let visible = try #require(NSScreen.screens.first).visibleFrame
+        let icon = NSRect(x: visible.midX, y: visible.maxY, width: 22, height: 22)
+
+        let harness = ReactionHarness(reactionTestState(pose: .holding))
+        let panel = PanelWindow(rootView: ReactionHarnessPanel(harness: harness, bannerHoldMs: 250))
+        defer { panel.hide(animated: false) }
+        panel.show(below: icon, visible: visible, animated: false)
+        let landed = await waitForCondition { panel.session.isLanded }
+        #expect(landed)
+
+        let cyan = Glow(.holding).mainRGB
+        let leftStarRect = CGRect(x: 38, y: 80, width: 46, height: 50)
+        let chevronRect = CGRect(x: 60, y: 58, width: 22, height: 72)
+
+        // 1. Mid-reaction priority: equal/lower/silent ignored; higher replaces immediately.
+        harness.enqueue(.topUpCompleted) // rank 3, 960 ms
+        let victoryUp = await waitForCondition(timeoutMs: 1500) { harness.activeReaction == .victory }
+        #expect(victoryUp)
+        harness.enqueue(.limitReached(85))     // lower
+        harness.enqueue(.topUpCancelled)       // silent
+        harness.enqueue(.chargerDisconnected)  // silent
+        harness.enqueue(.limitApplied(85))     // silent
+        try await Task.sleep(for: .milliseconds(80))
+        #expect(harness.activeReaction == .victory)
+
+        harness.enqueue(.updated(to: "0.9.0")) // higher (rank 1)
+        let replacedByUpgrade = await waitForCondition(timeoutMs: 1500) { harness.activeReaction == .systemUpgrade }
+        #expect(replacedByUpgrade)
+
+        // 2. Opening menu ends reaction at once; events arriving while menu is open wait until closed.
+        try await clickPanel(panel, x: 284, yFromTop: 22) // open menu
+        let menuStopped = await waitForCondition(timeoutMs: 1500) {
+            guard harness.activeReaction == nil, let img = panel.picture() else { return false }
+            return self.reactionPixels(in: img, rect: chevronRect, target: cyan) == 0
+        }
+        #expect(menuStopped)
+        harness.enqueue(.limitReached(85))
+        try await Task.sleep(for: .milliseconds(80))
+        #expect(!harness.taken.contains(.limitReached(85)))
+
+        // 3. Navigate to For the Nerds -> still blocked during slide and on Nerds; plays upon return to Main!
+        try await clickPanel(panel, x: 200, yFromTop: 132)
+        try await Task.sleep(for: .milliseconds(250))
+        #expect(!harness.taken.contains(.limitReached(85)))
+        try await clickPanel(panel, x: 20, yFromTop: 19) // Back
+        let playedAfterNerds = await waitForCondition(timeoutMs: 2500) {
+            harness.taken.contains(.limitReached(85)) && harness.reactionLog.contains(.tinyVictory)
+        }
+        #expect(playedAfterNerds)
+        let tinyDone = await waitForCondition(timeoutMs: 1500) { harness.activeReaction == nil }
+        #expect(tinyDone)
+
+        // 4. Error ends reaction immediately and defers new events until cleared.
+        harness.enqueue(.topUpCompleted)
+        let victoryForError = await waitForCondition(timeoutMs: 1500) {
+            guard harness.activeReaction == .victory, let img = panel.picture() else { return false }
+            return self.reactionPixels(in: img, rect: leftStarRect, target: cyan) > 0
+        }
+        #expect(victoryForError)
+        harness.state.problem = .limitNotSet
+        let errorStopped = await waitForCondition(timeoutMs: 1500) {
+            guard harness.activeReaction == nil, let img = panel.picture() else { return false }
+            return self.reactionPixels(in: img, rect: leftStarRect, target: cyan) == 0
+        }
+        #expect(errorStopped)
+        harness.enqueue(.topUpStarted)
+        try await Task.sleep(for: .milliseconds(80))
+        #expect(!harness.taken.contains(.topUpStarted))
+        harness.state.problem = nil
+        let surgeAfterError = await waitForCondition(timeoutMs: 1500) { harness.taken.contains(.topUpStarted) }
+        #expect(surgeAfterError)
+        let surgeFinished = await waitForCondition(timeoutMs: 1500) { harness.activeReaction == nil }
+        #expect(surgeFinished)
+
+        // 5. Two milestones -> Eureka + first banner together; close panel mid-banner -> second banner survives reopen without Eureka!
+        harness.reactionLog.removeAll()
+        harness.shownBanners.removeAll()
+        harness.enqueue(.learned(.weekdaysHalfway))
+        harness.enqueue(.learned(.weekdaysReady))
+        let eurekaStarted = await waitForCondition(timeoutMs: 1500) {
+            harness.activeReaction == .eureka && harness.shownBanners == [.weekdaysHalfway]
+        }
+        #expect(eurekaStarted)
+        // Animated close: closing Genie picture must show VOLT at rest without effects!
+        panel.hide(animated: true)
+        let closingPic = try #require(panel.genie?.picture)
+        let eurekaStarRect = CGRect(x: 235, y: 70, width: 40, height: 48)
+        #expect(reactionPixels(in: closingPic, rect: eurekaStarRect, target: cyan) == 0)
+        let closedDone = await waitForCondition(timeoutMs: 2500) { panel.genie == nil && !panel.isOpen && harness.activeReaction == nil }
+        #expect(closedDone)
+
+        // Reopen: pending .weekdaysReady displays WITHOUT Eureka, and .weekdaysHalfway is NEVER replayed!
+        harness.reactionLog.removeAll()
+        panel.show(below: icon, visible: visible, animated: false)
+        let reopenedPending = await waitForCondition(timeoutMs: 1500) {
+            harness.shownBanners == [.weekdaysHalfway, .weekdaysReady]
+        }
+        #expect(reopenedPending)
+        #expect(harness.reactionLog.compactMap { $0 }.isEmpty)
+        let pendingDone = await waitForCondition(timeoutMs: 2000) {
+            guard let img = panel.picture() else { return false }
+            return self.reactionPixels(in: img, rect: CGRect(x: 4, y: 164, width: 312, height: 1), target: cyan) == 0
+        }
+        #expect(pendingDone)
+
+        // 6. Low Power Mode & Reduce Motion: before (no reaction, banner still shows, no catch-up) and during (ends immediately).
+        harness.reactionLog.removeAll()
+        harness.shownBanners.removeAll()
+        harness.state.lowPowerMode = true
+        try await Task.sleep(for: .milliseconds(30))
+        harness.enqueue(.batteryLow(15))
+        harness.enqueue(.learned(.weekendHalfway))
+        let lpBannerShown = await waitForCondition(timeoutMs: 1500) { harness.shownBanners == [.weekendHalfway] }
+        #expect(lpBannerShown)
+        #expect(harness.reactionLog.compactMap { $0 }.isEmpty)
+        // Turning Low Power Mode off does not catch up.
+        harness.state.lowPowerMode = false
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(harness.reactionLog.compactMap { $0 }.isEmpty)
+
+        // Turning Low Power Mode ON mid-reaction ends it immediately.
+        harness.enqueue(.topUpCompleted)
+        let victoryBeforeLP = await waitForCondition(timeoutMs: 1500) { harness.activeReaction == .victory }
+        #expect(victoryBeforeLP)
+        harness.state.lowPowerMode = true
+        let lpEndedMid = await waitForCondition(timeoutMs: 1000) { harness.activeReaction == nil }
+        #expect(lpEndedMid)
+        harness.state.lowPowerMode = false
+
+        // Reduce Motion before: no reaction, banner shows immediately, no catch-up.
+        harness.reactionLog.removeAll()
+        harness.shownBanners.removeAll()
+        harness.reduceMotion = true
+        try await Task.sleep(for: .milliseconds(30))
+        harness.enqueue(.updated(to: "0.9.1"))
+        harness.enqueue(.learned(.weekendReady))
+        let rmBannerShown = await waitForCondition(timeoutMs: 1500) { harness.shownBanners == [.weekendReady] }
+        #expect(rmBannerShown)
+        #expect(harness.reactionLog.compactMap { $0 }.isEmpty)
+        harness.reduceMotion = false
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(harness.reactionLog.compactMap { $0 }.isEmpty)
+
+        // Reduce Motion ON mid-reaction ends it immediately.
+        harness.enqueue(.updated(to: "0.9.2"))
+        let upgradeBeforeRM = await waitForCondition(timeoutMs: 1500) { harness.activeReaction == .systemUpgrade }
+        #expect(upgradeBeforeRM)
+        harness.reduceMotion = true
+        let rmEndedMid = await waitForCondition(timeoutMs: 1000) { harness.activeReaction == nil }
+        #expect(rmEndedMid)
+    }
 }
