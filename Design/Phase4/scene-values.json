@@ -1,0 +1,24 @@
+{
+  "clock": "system-local",
+  "periods": [
+    {"name":"morning","startHour":7,"filename":"scene-morning.png"},
+    {"name":"afternoon","startHour":12,"filename":"scene-afternoon.png"},
+    {"name":"evening","startHour":17,"filename":"scene-evening.png"},
+    {"name":"night","startHour":21,"filename":"scene-night.png"}
+  ],
+  "transition": {
+    "type":"crossfade",
+    "durationMs":600,
+    "curve":"easeInOut",
+    "cubicBezier":[0.42,0,0.58,1],
+    "storyboardIncomingOpacity":[0,0.25,0.5,0.75,1],
+    "reduceMotionDurationMs":0,
+    "wake":"snapToCurrent",
+    "clockChange":"snapToCurrent",
+    "panelOpen":"snapToCurrent"
+  },
+  "sourcePx":[640,320],
+  "visibleRectPx":[0,8,640,304],
+  "panelSceneRectPt":[0,44,320,152],
+  "spriteRectPt":[85.5,42,149,149]
+}
