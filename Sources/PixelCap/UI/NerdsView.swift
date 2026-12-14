@@ -33,14 +33,18 @@ struct NerdsView: View {
 
     private var header: some View {
         HStack(spacing: 0) {
-            Button(action: back) {
-                PixelArt(rows: ["...##", "..##.", ".##..", "##...", ".##..", "..##.", "...##"], cell: 2.5)
-                    .foregroundStyle(glow.main)
-                    .padding(.leading, 18)
-                    .frame(width: 39, height: 38, alignment: .leading)
-            }
-            .buttonStyle(PressDown())
-            .accessibilityLabel("Back")
+            Button(action: back) { EmptyView() }
+                .buttonStyle(FeedbackStyle { hover, press, reduceMotion in
+                    let dy = reduceMotion ? 0 : Motion.snap(2 * press)
+                    let hovered = Motion.RGB.blend(glow.mainRGB, Theme.textRGB, t: hover)
+                    let color = Motion.RGB.mix(hovered, glow.shadeRGB, t: press)
+                    PixelArt(rows: ["...##", "..##.", ".##..", "##...", ".##..", "..##.", "...##"], cell: 2.5)
+                        .foregroundStyle(color)
+                        .offset(y: dy)
+                        .padding(.leading, 18)
+                        .frame(width: 39, height: 38, alignment: .leading)
+                })
+                .accessibilityLabel("Back")
             Text("FOR THE NERDS").font(Theme.font(16, bold: true)).foregroundStyle(Theme.text)
         }
         .frame(height: 38)

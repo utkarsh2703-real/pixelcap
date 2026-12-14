@@ -232,15 +232,23 @@ struct PanelView: View {
     @ViewBuilder private var updateButton: some View {
         switch state.update {
         case let .available(version):
-            Button(action: actions.update) {
-                Text("UPDATE").font(Theme.font(12, bold: true)).foregroundStyle(Theme.ink)
-                    .padding(.horizontal, 8)
-                    .frame(height: 28)
-                    .background(glow.main)
-            }
-            .buttonStyle(PressDown())
-            .accessibilityLabel("Update to version \(version)")
-            .help("Update to \(version)")
+            Button(action: actions.update) { EmptyView() }
+                .buttonStyle(FeedbackStyle { hover, press, reduceMotion in
+                    let dy = reduceMotion ? 0 : Motion.snap(2 * press)
+                    let bg = Motion.RGB.mix(glow.mainRGB, glow.shadeRGB, t: press)
+                    Text("UPDATE").font(Theme.font(12, bold: true)).foregroundStyle(Theme.ink)
+                        .padding(.horizontal, 8)
+                        .frame(height: 28)
+                        .background(bg)
+                        .overlay {
+                            if hover > 0 {
+                                Rectangle().strokeBorder(Theme.text.opacity(Double(hover)), lineWidth: 1)
+                            }
+                        }
+                        .offset(y: dy)
+                })
+                .accessibilityLabel("Update to version \(version)")
+                .help("Update to \(version)")
         case .installing:
             Text("UPDATING").font(Theme.font(12)).foregroundStyle(glow.main)
         case nil:
@@ -269,12 +277,17 @@ struct PanelView: View {
     }
 
     private func menuItem(_ title: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title).font(Theme.font(12)).foregroundStyle(Theme.text)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .frame(height: 32)
-        }
-        .buttonStyle(PressDown())
+        Button(action: action) { EmptyView() }
+            .buttonStyle(FeedbackStyle { hover, press, reduceMotion in
+                let dy = reduceMotion ? 0 : Motion.snap(2 * press)
+                Text(title).font(Theme.font(12))
+                    .foregroundStyle(MenuRowColors.text(hover: hover, press: press, glow: glow))
+                    .offset(y: dy)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(height: 32)
+                    .background(MenuRowColors.background(hover: hover, press: press))
+            })
+            .accessibilityLabel(title)
     }
 
     @ViewBuilder private var problemBanner: some View {
