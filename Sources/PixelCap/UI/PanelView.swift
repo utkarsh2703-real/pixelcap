@@ -65,6 +65,7 @@ struct PanelView: View {
     var state: PanelState
     var actions = PanelActions()
     var menuRevealOverride: CGFloat? = nil
+    var pageSlideOverride: CGFloat? = nil
     @State var menuOpen: Bool
     @State var nerdsOpen: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -74,28 +75,34 @@ struct PanelView: View {
     @State private var menuMounted: Bool
     @State private var menuProgress: CGFloat
     @State private var menuTrack: Motion.Track?
+    @State private var pageProgress: CGFloat
+    @State private var pageTrack: Motion.Track?
 
-    init(state: PanelState, actions: PanelActions = PanelActions(), menuOpen: Bool = false, nerdsOpen: Bool = false, menuRevealOverride: CGFloat? = nil) {
+    init(state: PanelState, actions: PanelActions = PanelActions(), menuOpen: Bool = false, nerdsOpen: Bool = false,
+         menuRevealOverride: CGFloat? = nil, pageSlideOverride: CGFloat? = nil) {
         self.state = state
         self.actions = actions
         self.menuRevealOverride = menuRevealOverride
+        self.pageSlideOverride = pageSlideOverride
         _menuOpen = State(initialValue: menuOpen)
         _nerdsOpen = State(initialValue: nerdsOpen)
         _displayedGlow = State(initialValue: Glow(state.pose))
         _glowTarget = State(initialValue: state.pose)
         _menuMounted = State(initialValue: menuOpen || menuRevealOverride != nil)
         _menuProgress = State(initialValue: menuRevealOverride ?? (menuOpen ? 1 : 0))
+        _pageProgress = State(initialValue: pageSlideOverride ?? (nerdsOpen ? 1 : 0))
     }
 
     private var glow: Glow { displayedGlow }
     private var adjustable: Bool { state.mode == .manual && !state.toppingUp }
 
     var body: some View {
-        Group {
-            if nerdsOpen, let insight = state.insight {
-                NerdsView(insight: insight, charts: state.charts) { nerdsOpen = false }
-            } else {
-                main
+        let activePageProgress = pageSlideOverride ?? pageProgress
+        PageSlide(progress: activePageProgress, nerdsActive: nerdsOpen, hasNerds: state.insight != nil) {
+            main
+        } nerds: {
+            if let insight = state.insight {
+                NerdsView(insight: insight, charts: state.charts) { setNerdsOpen(false) }
             }
         }
         .frame(width: 320, height: 516)
@@ -107,6 +114,8 @@ struct PanelView: View {
             menuTrack = nil
             menuProgress = menuOpen ? 1 : 0
             menuMounted = menuOpen
+            pageTrack = nil
+            pageProgress = nerdsOpen ? 1 : 0
         }
         .onDisappear { cancelGlowTransition(resolveTo: state.pose) }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in
@@ -115,7 +124,34 @@ struct PanelView: View {
         .onReceive(NotificationCenter.default.publisher(for: PanelWindow.didHide)) { _ in
             closeMenuImmediately()
             nerdsOpen = false
+            pageProgress = 0
+            pageTrack = nil
             cancelGlowTransition(resolveTo: state.pose)
+        }
+    }
+
+    private func setNerdsOpen(_ open: Bool) {
+        guard open != nerdsOpen else { return }
+        if open && state.insight == nil { return }
+        closeMenuImmediately()
+        if reduceMotion {
+            pageTrack = nil
+            nerdsOpen = open
+            pageProgress = open ? 1 : 0
+            return
+        }
+        let current = pageTrack?.value() ?? Double(pageProgress)
+        let target = open ? 1.0 : 0.0
+        let remaining = abs(target - current)
+        let duration = Motion.seconds(Motion.pageSlideMs) * remaining
+        pageTrack = Motion.Track(from: current, to: target, startedAt: .now, duration: duration, linear: true)
+        nerdsOpen = open
+        withAnimation(Motion.linear(seconds: duration)) {
+            pageProgress = CGFloat(target)
+        } completion: {
+            if (nerdsOpen && pageProgress == 1) || (!nerdsOpen && pageProgress == 0) {
+                pageTrack = nil
+            }
         }
     }
 
@@ -260,10 +296,7 @@ struct PanelView: View {
         VStack(spacing: 0) {
             PixelToggle(title: "LAUNCH AT LOGIN", isOn: state.launchAtLogin, glow: glow, action: actions.login)
             PixelToggle(title: "REMINDERS", isOn: state.reminders, glow: glow, action: actions.reminders)
-            menuItem("FOR THE NERDS") {
-                closeMenuImmediately()
-                nerdsOpen = true
-            }
+            menuItem("FOR THE NERDS") { setNerdsOpen(true) }
             Theme.line.frame(height: 2).padding(.vertical, 4)
             menuItem("QUIT PIXELCAP", action: actions.quit)
         }
@@ -362,6 +395,48 @@ struct PanelView: View {
             Spacer()
             Stat(title: "TEMP", value: state.temperature.map { String(format: "%.1f°C", $0) } ?? "--")
         }
+    }
+}
+
+private struct PageSlide<Main: View, Nerds: View>: View, Animatable {
+    var progress: CGFloat
+    var nerdsActive: Bool
+    var hasNerds: Bool
+    @ViewBuilder var main: () -> Main
+    @ViewBuilder var nerds: () -> Nerds
+
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    var body: some View {
+        let p = hasNerds ? min(max(Double(progress), 0), 1) : 0
+        let slide = Motion.pageSlide(progress: p)
+        ZStack {
+            if p < 1 {
+                main()
+                    .frame(width: 320, height: 516)
+                    .visualEffect { content, _ in content.offset(x: slide.mainX) }
+                    .frame(width: 320, height: 516)
+                    .background(Theme.bg)
+                    .clipped()
+                    .allowsHitTesting(!nerdsActive)
+            }
+            if hasNerds && (p > 0 || nerdsActive) {
+                nerds()
+                    .frame(width: 320, height: 516)
+                    .visualEffect { content, _ in content.offset(x: slide.nerdsX) }
+                    .frame(width: 320, height: 516)
+                    .background(Theme.bg)
+                    .clipped()
+                    .compositingGroup()
+                    .opacity(slide.nerdsOpacity)
+                    .allowsHitTesting(nerdsActive)
+            }
+        }
+        .frame(width: 320, height: 516)
+        .clipped()
     }
 }
 

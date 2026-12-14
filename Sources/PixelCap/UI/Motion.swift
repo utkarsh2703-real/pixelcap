@@ -47,7 +47,11 @@ enum Motion {
     }
 
     static func linear(_ ms: Int) -> Animation {
-        .linear(duration: seconds(ms))
+        linear(seconds: seconds(ms))
+    }
+
+    static func linear(seconds: Double) -> Animation {
+        .linear(duration: max(seconds, 0))
     }
 
     // MARK: - Snapping & easing
