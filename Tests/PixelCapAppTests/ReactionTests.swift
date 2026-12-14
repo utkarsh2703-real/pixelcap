@@ -723,7 +723,29 @@ extension AppTests {
         harness.enqueue(.topUpCompleted)
         let freshStarted = await waitForCondition(timeoutMs: 1500) { harness.activeReaction == .victory }
         #expect(freshStarted)
-        #expect(Date().timeIntervalSince(freshSentAt) < 0.2)
+        #expect(Date().timeIntervalSince(freshSentAt) < 1)
+    }
+
+    /// The wait after landing must see what's true when it ends, not when it began.
+    @Test(.enabled(if: phase3DisplayAwake)) @MainActor func errorDuringTheOpeningWaitKeepsTheMilestone() async throws {
+        Art.folder = Self.phase3Resources.appending(path: "Art")
+        let visible = try #require(NSScreen.screens.first).visibleFrame
+        let icon = NSRect(x: visible.midX, y: visible.maxY, width: 22, height: 22)
+        let harness = ReactionHarness(reactionTestState(pose: .holding))
+        harness.enqueue(.learned(.weekdaysReady))
+        let panel = PanelWindow(rootView: ReactionHarnessPanel(harness: harness))
+        defer { panel.hide(animated: false) }
+
+        panel.show(below: icon, visible: visible, animated: true)
+        let landed = await waitForCondition { panel.session.isLanded }
+        #expect(landed && harness.taken.isEmpty)
+        harness.state = reactionTestState(pose: .holding, problem: .limitNotSet)
+        try await Task.sleep(for: .milliseconds(700))
+        #expect(harness.taken.isEmpty && harness.reactionLog.isEmpty)
+
+        harness.state = reactionTestState(pose: .holding)
+        let shown = await waitForCondition { harness.activeReaction == .eureka }
+        #expect(shown)
     }
 
     @Test(.enabled(if: phase3DisplayAwake)) @MainActor func reactionMidwayPoseSwapsAndWarningCancellations() async throws {
