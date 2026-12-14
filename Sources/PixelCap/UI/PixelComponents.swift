@@ -103,10 +103,12 @@ struct Stat: View {
 struct ModeTabs: View {
     var mode: Mode
     var glow: Glow
+    var indicatorOverride: (left: CGFloat, right: CGFloat)? = nil
     var select: (Mode) -> Void
 
     var body: some View {
-        PixelTabs(items: Mode.allCases, selected: mode, title: { $0.rawValue.uppercased() }, glow: glow, select: select)
+        PixelTabs(items: Mode.allCases, selected: mode, title: { $0.rawValue.uppercased() },
+                  glow: glow, durationMs: Motion.modeSlideMs, indicatorOverride: indicatorOverride, select: select)
     }
 }
 
@@ -117,27 +119,61 @@ struct PixelTabs<Item: Hashable>: View {
     var glow: Glow
     var height: CGFloat = 36
     var bold = false
+    var durationMs: Int = Motion.modeSlideMs
+    var indicatorOverride: (left: CGFloat, right: CGFloat)? = nil
     var select: (Item) -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var selectedIndex: Int { items.firstIndex(of: selected) ?? 0 }
 
     var body: some View {
         HStack(spacing: 0) {
             ForEach(items, id: \.self) { item in
-                let selected = item == selected
+                let isSelected = item == selected
                 Button { select(item) } label: {
                     Text(title(item))
                         .font(Theme.font(12, bold: bold))
-                        .foregroundStyle(selected ? glow.main : Theme.textMuted)
+                        .foregroundStyle(isSelected ? glow.main : Theme.textMuted)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(selected ? glow.main.opacity(0.22) : .clear)
-                        .overlay(alignment: .bottom) { if selected { glow.main.frame(height: 3) } }
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityAddTraits(selected ? .isSelected : [])
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
         .frame(height: height)
-        .background(Theme.well)
+        .background {
+            ZStack {
+                Theme.well
+                GeometryReader { proxy in
+                    let bounds = indicatorOverride ?? Motion.tabBounds(index: selectedIndex, count: items.count, width: proxy.size.width)
+                    TabSelectionIndicator(left: bounds.left, right: bounds.right, glow: glow)
+                        .animation(reduceMotion || indicatorOverride != nil ? nil : Motion.curve(durationMs), value: selected)
+                }
+            }
+        }
+    }
+}
+
+private struct TabSelectionIndicator: View, Animatable {
+    var left: CGFloat
+    var right: CGFloat
+    var glow: Glow
+
+    var animatableData: AnimatablePair<CGFloat, CGFloat> {
+        get { AnimatablePair(left, right) }
+        set { (left, right) = (newValue.first, newValue.second) }
+    }
+
+    var body: some View {
+        Canvas { context, size in
+            let x0 = Motion.snap(left)
+            let x1 = Motion.snap(right)
+            let width = max(0, x1 - x0)
+            context.fill(Path(CGRect(x: x0, y: 0, width: width, height: size.height)), with: .color(glow.main.opacity(0.22)))
+            context.fill(Path(CGRect(x: x0, y: size.height - 3, width: width, height: 3)), with: .color(glow.main))
+        }
+        .allowsHitTesting(false)
     }
 }
 
