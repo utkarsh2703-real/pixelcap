@@ -221,13 +221,13 @@ final class PanelSession: ObservableObject {
     }
 }
 
-private struct PanelSessionKey: EnvironmentKey {
-    static let defaultValue: PanelSession? = nil
+private struct MeterPhaseKey: EnvironmentKey {
+    static let defaultValue: PanelSession.MeterPhase = .settled
 }
 
 extension EnvironmentValues {
-    var panelSession: PanelSession? {
-        get { self[PanelSessionKey.self] }
-        set { self[PanelSessionKey.self] = newValue }
+    var meterPhase: PanelSession.MeterPhase {
+        get { self[MeterPhaseKey.self] }
+        set { self[MeterPhaseKey.self] = newValue }
     }
 }
