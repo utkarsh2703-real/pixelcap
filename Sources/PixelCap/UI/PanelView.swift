@@ -64,24 +64,168 @@ struct LivePanel: View {
 struct PanelView: View {
     var state: PanelState
     var actions = PanelActions()
-    @State var menuOpen = false
-    @State var nerdsOpen = false
+    var menuRevealOverride: CGFloat? = nil
+    var pageSlideOverride: CGFloat? = nil
+    @State var menuOpen: Bool
+    @State var nerdsOpen: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.panelSession) private var session
+    @State private var displayedGlow: Glow
+    @State private var glowTarget: Pose
+    @State private var glowTask: Task<Void, Never>?
+    @State private var menuMounted: Bool
+    @State private var menuProgress: CGFloat
+    @State private var menuTrack: Motion.Track?
+    @State private var pageProgress: CGFloat
+    @State private var pageTrack: Motion.Track?
 
-    private var glow: Glow { Glow(state.pose) }
+    init(state: PanelState, actions: PanelActions = PanelActions(), menuOpen: Bool = false, nerdsOpen: Bool = false,
+         menuRevealOverride: CGFloat? = nil, pageSlideOverride: CGFloat? = nil) {
+        self.state = state
+        self.actions = actions
+        self.menuRevealOverride = menuRevealOverride
+        self.pageSlideOverride = pageSlideOverride
+        _menuOpen = State(initialValue: menuOpen)
+        _nerdsOpen = State(initialValue: nerdsOpen)
+        _displayedGlow = State(initialValue: Glow(state.pose))
+        _glowTarget = State(initialValue: state.pose)
+        _menuMounted = State(initialValue: menuOpen || menuRevealOverride != nil)
+        _menuProgress = State(initialValue: menuRevealOverride ?? (menuOpen ? 1 : 0))
+        _pageProgress = State(initialValue: pageSlideOverride ?? (nerdsOpen ? 1 : 0))
+    }
+
+    private var glow: Glow { displayedGlow }
     private var adjustable: Bool { state.mode == .manual && !state.toppingUp }
 
     var body: some View {
-        Group {
-            if nerdsOpen, let insight = state.insight {
-                NerdsView(insight: insight, charts: state.charts) { nerdsOpen = false }
-            } else {
-                main
+        let activePageProgress = pageSlideOverride ?? pageProgress
+        PageSlide(progress: activePageProgress, nerdsActive: nerdsOpen, hasNerds: state.insight != nil) {
+            main
+        } nerds: {
+            if let insight = state.insight {
+                NerdsView(insight: insight, charts: state.charts) { setNerdsOpen(false) }
             }
         }
         .frame(width: 320, height: 516)
         .background(Theme.bg)
-        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in menuOpen = false }
-        .onReceive(NotificationCenter.default.publisher(for: PanelWindow.didHide)) { _ in (menuOpen, nerdsOpen) = (false, false) }
+        .onChange(of: state.pose) { _, newPose in transitionGlow(to: newPose) }
+        .onChange(of: reduceMotion) { _, reduced in
+            guard reduced else { return }
+            cancelGlowTransition(resolveTo: state.pose)
+            menuTrack = nil
+            menuProgress = menuOpen ? 1 : 0
+            menuMounted = menuOpen
+            pageTrack = nil
+            session?.pageSlide = nil
+            pageProgress = nerdsOpen ? 1 : 0
+        }
+        .onDisappear { cancelGlowTransition(resolveTo: state.pose) }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { note in
+            guard session?.window == nil || note.object as AnyObject? === session?.window else { return }
+            closeMenuImmediately()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: PanelWindow.didHide)) { note in
+            guard session?.window == nil || note.object as AnyObject? === session?.window else { return }
+            closeMenuImmediately()
+            nerdsOpen = false
+            pageProgress = 0
+            pageTrack = nil
+            session?.pageSlide = nil
+            cancelGlowTransition(resolveTo: state.pose)
+        }
+    }
+
+    private func setNerdsOpen(_ open: Bool) {
+        guard open != nerdsOpen else { return }
+        if open && state.insight == nil { return }
+        closeMenuImmediately()
+        if reduceMotion {
+            pageTrack = nil
+            session?.pageSlide = nil
+            nerdsOpen = open
+            pageProgress = open ? 1 : 0
+            return
+        }
+        let current = pageTrack?.value() ?? Double(pageProgress)
+        let target = open ? 1.0 : 0.0
+        let remaining = abs(target - current)
+        let duration = Motion.seconds(Motion.pageSlideMs) * remaining
+        let track = Motion.Track(from: current, to: target, startedAt: .now, duration: duration, linear: true)
+        pageTrack = track
+        session?.pageSlide = (track, open)
+        nerdsOpen = open
+        withAnimation(Motion.linear(seconds: duration)) {
+            pageProgress = CGFloat(target)
+        } completion: {
+            if (nerdsOpen && pageProgress == 1) || (!nerdsOpen && pageProgress == 0) {
+                pageTrack = nil
+                session?.pageSlide = nil
+            }
+        }
+    }
+
+    private func setMenuOpen(_ open: Bool) {
+        guard open != menuOpen else { return }
+        if reduceMotion {
+            menuOpen = open
+            menuMounted = open
+            menuProgress = open ? 1 : 0
+            menuTrack = nil
+            return
+        }
+        let current = menuTrack?.value() ?? Double(menuProgress)
+        let target = open ? 1.0 : 0.0
+        let remaining = abs(target - current)
+        let duration = Motion.seconds(open ? Motion.settingsOpenMs : Motion.settingsCloseMs) * remaining
+        menuTrack = Motion.Track(from: current, to: target, startedAt: .now, duration: duration)
+        if open { menuMounted = true }
+        menuOpen = open
+        withAnimation(Motion.curve(seconds: duration)) {
+            menuProgress = CGFloat(target)
+        } completion: {
+            if !menuOpen && menuProgress == 0 {
+                menuMounted = false
+                menuTrack = nil
+            } else if menuOpen && menuProgress == 1 {
+                menuTrack = nil
+            }
+        }
+    }
+
+    private func closeMenuImmediately() {
+        menuOpen = false
+        menuMounted = false
+        menuProgress = 0
+        menuTrack = nil
+    }
+
+    private func transitionGlow(to newPose: Pose) {
+        guard newPose != glowTarget else { return }
+        glowTarget = newPose
+        glowTask?.cancel()
+        let destination = Glow(newPose)
+        let hidden = session?.window?.isOpen == false || session?.meterPhase == .capturingOpen
+        if reduceMotion || hidden || displayedGlow == destination {
+            displayedGlow = destination
+            glowTask = nil
+            return
+        }
+        let source = displayedGlow
+        glowTask = Task { @MainActor in
+            for step in 1...Motion.glowSteps {
+                try? await Task.sleep(for: .milliseconds(Motion.glowStepMs))
+                guard !Task.isCancelled else { return }
+                displayedGlow = Glow.stepped(source, to: destination, step: step)
+            }
+            glowTask = nil
+        }
+    }
+
+    private func cancelGlowTransition(resolveTo pose: Pose) {
+        glowTask?.cancel()
+        glowTask = nil
+        glowTarget = pose
+        displayedGlow = Glow(pose)
     }
 
     private var main: some View {
@@ -103,7 +247,13 @@ struct PanelView: View {
             }
             .padding(.horizontal, 20)
         }
-        .overlay(alignment: .topTrailing) { if menuOpen { menu } }
+        .overlay(alignment: .topTrailing) {
+            if menuMounted || menuRevealOverride != nil {
+                MenuReveal(progress: menuRevealOverride ?? menuProgress, interactive: menuOpen, onDismiss: { setMenuOpen(false) }) {
+                    menuBox
+                }
+            }
+        }
     }
 
     private var header: some View {
@@ -112,7 +262,7 @@ struct PanelView: View {
             Text("PIXELCAP").font(Theme.font(16, bold: true)).tracking(-1).foregroundStyle(Theme.text)
             Spacer()
             updateButton
-            Button { menuOpen.toggle() } label: {
+            Button { setMenuOpen(!menuOpen) } label: {
                 PixelArt(rows: ["##..##..##", "##..##..##"], cell: 3)
                     .foregroundStyle(menuOpen ? glow.main : Theme.textMuted)
                     .frame(width: 44, height: 44)
@@ -128,15 +278,23 @@ struct PanelView: View {
     @ViewBuilder private var updateButton: some View {
         switch state.update {
         case let .available(version):
-            Button(action: actions.update) {
-                Text("UPDATE").font(Theme.font(12, bold: true)).foregroundStyle(Theme.ink)
-                    .padding(.horizontal, 8)
-                    .frame(height: 28)
-                    .background(glow.main)
-            }
-            .buttonStyle(PressDown())
-            .accessibilityLabel("Update to version \(version)")
-            .help("Update to \(version)")
+            Button(action: actions.update) { EmptyView() }
+                .buttonStyle(FeedbackStyle { hover, press, reduceMotion in
+                    let dy = reduceMotion ? 0 : Motion.snap(2 * press)
+                    let bg = Motion.RGB.mix(glow.mainRGB, glow.shadeRGB, t: press)
+                    Text("UPDATE").font(Theme.font(12, bold: true)).foregroundStyle(Theme.ink)
+                        .padding(.horizontal, 8)
+                        .frame(height: 28)
+                        .background(bg)
+                        .overlay {
+                            if hover > 0 {
+                                Rectangle().strokeBorder(Theme.text.opacity(Double(hover)), lineWidth: 1)
+                            }
+                        }
+                        .offset(y: dy)
+                })
+                .accessibilityLabel("Update to version \(version)")
+                .help("Update to \(version)")
         case .installing:
             Text("UPDATING").font(Theme.font(12)).foregroundStyle(glow.main)
         case nil:
@@ -144,38 +302,35 @@ struct PanelView: View {
         }
     }
 
-    private var menu: some View {
-        ZStack(alignment: .topTrailing) {
-            // Clicking anywhere else closes the menu.
-            Color.black.opacity(0.35)
-                .contentShape(Rectangle())
-                .onTapGesture { menuOpen = false }
-                .accessibilityHidden(true)
-            VStack(spacing: 0) {
-                PixelToggle(title: "LAUNCH AT LOGIN", isOn: state.launchAtLogin, glow: glow, action: actions.login)
-                PixelToggle(title: "REMINDERS", isOn: state.reminders, glow: glow, action: actions.reminders)
-                menuItem("FOR THE NERDS") { (menuOpen, nerdsOpen) = (false, true) }
-                Theme.line.frame(height: 2).padding(.vertical, 4)
-                menuItem("QUIT PIXELCAP", action: actions.quit)
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .frame(width: 210)
-            .background(Theme.bg)
-            .padding(2)
-            .background(Theme.textMuted)
-            .padding(.trailing, 12)
+    private var menuBox: some View {
+        VStack(spacing: 0) {
+            PixelToggle(title: "LAUNCH AT LOGIN", isOn: state.launchAtLogin, glow: glow, action: actions.login)
+            PixelToggle(title: "REMINDERS", isOn: state.reminders, glow: glow, action: actions.reminders)
+            menuItem("FOR THE NERDS") { setNerdsOpen(true) }
+            Theme.line.frame(height: 2).padding(.vertical, 4)
+            menuItem("QUIT PIXELCAP", action: actions.quit)
         }
-        .padding(.top, 44)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .frame(width: 210)
+        .background(Theme.bg)
+        .padding(2)
+        .background(Theme.textMuted)
+        .padding(.trailing, 12)
     }
 
     private func menuItem(_ title: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title).font(Theme.font(12)).foregroundStyle(Theme.text)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .frame(height: 32)
-        }
-        .buttonStyle(PressDown())
+        Button(action: action) { EmptyView() }
+            .buttonStyle(FeedbackStyle { hover, press, reduceMotion in
+                let dy = reduceMotion ? 0 : Motion.snap(2 * press)
+                Text(title).font(Theme.font(12))
+                    .foregroundStyle(MenuRowColors.text(hover: hover, press: press, glow: glow))
+                    .offset(y: dy)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(height: 32)
+                    .background(MenuRowColors.background(hover: hover, press: press))
+            })
+            .accessibilityLabel(title)
     }
 
     @ViewBuilder private var problemBanner: some View {
@@ -250,5 +405,76 @@ struct PanelView: View {
             Spacer()
             Stat(title: "TEMP", value: state.temperature.map { String(format: "%.1f°C", $0) } ?? "--")
         }
+    }
+}
+
+private struct PageSlide<Main: View, Nerds: View>: View, Animatable {
+    var progress: CGFloat
+    var nerdsActive: Bool
+    var hasNerds: Bool
+    @ViewBuilder var main: () -> Main
+    @ViewBuilder var nerds: () -> Nerds
+
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    var body: some View {
+        let p = hasNerds ? min(max(Double(progress), 0), 1) : 0
+        let slide = Motion.pageSlide(progress: p)
+        ZStack {
+            if p < 1 {
+                main()
+                    .frame(width: 320, height: 516)
+                    .visualEffect { content, _ in content.offset(x: slide.mainX) }
+                    .frame(width: 320, height: 516)
+                    .background(Theme.bg)
+                    .clipped()
+                    .allowsHitTesting(!nerdsActive)
+            }
+            if hasNerds && (p > 0 || nerdsActive) {
+                nerds()
+                    .frame(width: 320, height: 516)
+                    .visualEffect { content, _ in content.offset(x: slide.nerdsX) }
+                    .frame(width: 320, height: 516)
+                    .background(Theme.bg)
+                    .clipped()
+                    .compositingGroup()
+                    .opacity(nerdsActive ? max(slide.nerdsOpacity, 0.002) : slide.nerdsOpacity)
+                    .allowsHitTesting(nerdsActive)
+            }
+        }
+        .frame(width: 320, height: 516)
+        .clipped()
+    }
+}
+
+private struct MenuReveal<Content: View>: View, Animatable {
+    var progress: CGFloat
+    var interactive: Bool
+    var onDismiss: () -> Void
+    @ViewBuilder var content: () -> Content
+
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    var body: some View {
+        let clamped = min(max(progress, 0), 1)
+        let revealHeight = Motion.snap(Motion.menuHeight * clamped)
+        ZStack(alignment: .topTrailing) {
+            Color.black.opacity(Motion.menuDimmerOpacity * Double(clamped))
+                .contentShape(Rectangle())
+                .onTapGesture(perform: onDismiss)
+                .accessibilityHidden(true)
+            content()
+                .mask(alignment: .top) {
+                    Rectangle().frame(height: revealHeight)
+                }
+        }
+        .padding(.top, 44)
+        .allowsHitTesting(interactive)
     }
 }
