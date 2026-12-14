@@ -141,7 +141,7 @@ import Testing
     }
 
     /// Windows don't animate or take clicks reliably while the display sleeps.
-    private static var displayIsAwake: Bool { !NSScreen.screens.isEmpty && Notifier.ownerCanSee }
+    private static var displayIsAwake: Bool { !NSScreen.screens.isEmpty && Notifier.ownerCanSee && !screenIsLocked }
 
     /// Plays the real animation, including a change of mind halfway.
     @Test(.enabled(if: displayIsAwake)) @MainActor func genieOpensClosesAndTurnsAround() async throws {
@@ -751,4 +751,10 @@ import Testing
         let image = try #require(renderer.cgImage)
         try #require(NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])).write(to: url)
     }
+}
+
+/// macOS holds back updates to windows behind the lock screen, so clicks sent
+/// to one land late.
+var screenIsLocked: Bool {
+    (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool ?? false
 }
