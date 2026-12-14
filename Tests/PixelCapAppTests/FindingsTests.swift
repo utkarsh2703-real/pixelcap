@@ -423,7 +423,7 @@ extension AppTests {
             toppingUp: false,
             launchAtLogin: true,
             problem: problem,
-            daypart: .day,
+            sceneTime: SceneTime(.afternoon),
             insight: insight,
             charts: charts,
             findings: findings,
