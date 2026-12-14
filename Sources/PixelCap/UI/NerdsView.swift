@@ -8,39 +8,126 @@ struct NerdsView: View {
 
     var insight: Insight
     var charts: UsageCharts?
-    @State var page = Page.numbers
+    var tabIndicatorOverride: (left: CGFloat, right: CGFloat)? = nil
+    var blendOverride: CGFloat? = nil
+    var barGrowthOverride: CGFloat? = nil
     var back: () -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State var page: Page
+    @State private var blend: CGFloat
+    @State private var blendTrack: Motion.Track?
+    @State private var barGrowth: CGFloat
+
+    init(insight: Insight, charts: UsageCharts? = nil, page: Page = .numbers,
+         tabIndicatorOverride: (left: CGFloat, right: CGFloat)? = nil,
+         blendOverride: CGFloat? = nil, barGrowthOverride: CGFloat? = nil,
+         back: @escaping () -> Void) {
+        self.insight = insight
+        self.charts = charts
+        self.tabIndicatorOverride = tabIndicatorOverride
+        self.blendOverride = blendOverride
+        self.barGrowthOverride = barGrowthOverride
+        self.back = back
+        _page = State(initialValue: page)
+        let initialBlend = blendOverride ?? (page == .graphs ? 1 : 0)
+        _blend = State(initialValue: initialBlend)
+        _barGrowth = State(initialValue: barGrowthOverride ?? (page == .graphs ? 1 : 0))
+    }
 
     /// Always cyan, to match the lights in the lab.
     private let glow = Glow(.holding)
 
     var body: some View {
+        let activeBlend = blendOverride ?? blend
+        let activeGrowth = barGrowthOverride ?? barGrowth
         VStack(alignment: .leading, spacing: 0) {
             header
             if let lab = Art.image(Art.lab) {
                 Image(nsImage: lab).resizable().frame(width: 320, height: 78).accessibilityHidden(true)
             }
-            PixelTabs(items: Page.allCases, selected: page, title: { $0.rawValue.uppercased() }, glow: glow, height: 32, bold: true) { page = $0 }
+            PixelTabs(items: Page.allCases, selected: page, title: { $0.rawValue.uppercased() }, glow: glow,
+                      height: 32, bold: true, durationMs: Motion.labTabMs, indicatorOverride: tabIndicatorOverride) { selectPage($0) }
                 .padding(.horizontal, 18)
                 .padding(.top, 9)
-            switch page {
-            case .numbers: numbers
-            case .graphs: if let charts { GraphsPage(charts: charts, glow: glow) }
+            ZStack(alignment: .topLeading) {
+                if activeBlend < 1 || page == .numbers {
+                    numbers
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        .background(Theme.bg)
+                        .allowsHitTesting(page == .numbers)
+                }
+                if let charts {
+                    GraphsPage(charts: charts, glow: glow, barGrowth: activeGrowth)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        .background(Theme.bg)
+                        .compositingGroup()
+                        .opacity(Double(min(max(activeBlend, 0), 1)))
+                        .allowsHitTesting(page == .graphs)
+                        .accessibilityHidden(page != .graphs)
+                }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .frame(maxHeight: .infinity, alignment: .top)
+        .onChange(of: reduceMotion) { _, reduced in
+            guard reduced else { return }
+            blendTrack = nil
+            blend = page == .graphs ? 1 : 0
+            barGrowth = page == .graphs ? 1 : 0
+        }
+    }
+
+    private func selectPage(_ target: Page) {
+        guard target != page else { return }
+        page = target
+        let dest = target == .graphs ? 1.0 : 0.0
+        if reduceMotion {
+            blendTrack = nil
+            blend = CGFloat(dest)
+            barGrowth = target == .graphs ? 1 : 0
+            return
+        }
+        let current = blendTrack?.value() ?? Double(blend)
+        let remaining = abs(dest - current)
+        let duration = Motion.seconds(Motion.labTabMs) * remaining
+        blendTrack = Motion.Track(from: current, to: dest, startedAt: .now, duration: duration)
+
+        if target == .graphs {
+            withAnimation(Motion.curve(seconds: duration)) {
+                blend = 1
+            } completion: {
+                if page == .graphs && blend == 1 { blendTrack = nil }
+            }
+            if barGrowth < 1 {
+                withAnimation(Motion.curve(Motion.graphEntryMs)) { barGrowth = 1 }
+            }
+        } else {
+            withAnimation(Motion.curve(seconds: duration)) {
+                blend = 0
+            } completion: {
+                if page == .numbers && blend == 0 {
+                    barGrowth = 0
+                    blendTrack = nil
+                }
+            }
+        }
     }
 
     private var header: some View {
         HStack(spacing: 0) {
-            Button(action: back) {
-                PixelArt(rows: ["...##", "..##.", ".##..", "##...", ".##..", "..##.", "...##"], cell: 2.5)
-                    .foregroundStyle(glow.main)
-                    .padding(.leading, 18)
-                    .frame(width: 39, height: 38, alignment: .leading)
-            }
-            .buttonStyle(PressDown())
-            .accessibilityLabel("Back")
+            Button(action: back) { EmptyView() }
+                .buttonStyle(FeedbackStyle { hover, press, reduceMotion in
+                    let dy = reduceMotion ? 0 : Motion.snap(2 * press)
+                    let hovered = Motion.RGB.blend(glow.mainRGB, Theme.textRGB, t: hover)
+                    let color = Motion.RGB.mix(hovered, glow.shadeRGB, t: press)
+                    PixelArt(rows: ["...##", "..##.", ".##..", "##...", ".##..", "..##.", "...##"], cell: 2.5)
+                        .foregroundStyle(color)
+                        .offset(y: dy)
+                        .padding(.leading, 18)
+                        .frame(width: 39, height: 38, alignment: .leading)
+                })
+                .accessibilityLabel("Back")
             Text("FOR THE NERDS").font(Theme.font(16, bold: true)).foregroundStyle(Theme.text)
         }
         .frame(height: 38)
