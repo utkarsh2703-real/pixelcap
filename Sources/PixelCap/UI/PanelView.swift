@@ -26,8 +26,7 @@ struct PanelState {
     var launchAtLogin: Bool
     var reminders = false
     var problem: Problem?
-    var daypart = Daypart.night
-    var sceneTime: SceneTime? = nil
+    var sceneTime = SceneTime(.night)
     var insight: Insight?
     var charts: UsageCharts?
     var update: Update?
@@ -88,7 +87,9 @@ struct PanelView: View {
     var bannerHoldMs: Int = Motion.bannerHoldMs
     var landingDelayMs: Int = VoltReaction.landingDelayMs
     var onReactionChange: ((VoltReaction?) -> Void)? = nil
+    var onActiveReactionChange: ((ActiveReaction?) -> Void)? = nil
     var onBannerStart: ((LearningMilestone) -> Void)? = nil
+    var onSceneFadeChange: ((Bool) -> Void)? = nil
     @State var menuOpen: Bool
     @State var nerdsOpen: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -131,7 +132,9 @@ struct PanelView: View {
         bannerHoldMs: Int = Motion.bannerHoldMs,
         landingDelayMs: Int = VoltReaction.landingDelayMs,
         onReactionChange: ((VoltReaction?) -> Void)? = nil,
-        onBannerStart: ((LearningMilestone) -> Void)? = nil
+        onActiveReactionChange: ((ActiveReaction?) -> Void)? = nil,
+        onBannerStart: ((LearningMilestone) -> Void)? = nil,
+        onSceneFadeChange: ((Bool) -> Void)? = nil
     ) {
         self.state = state
         self.actions = actions
@@ -145,7 +148,9 @@ struct PanelView: View {
         self.bannerHoldMs = bannerHoldMs
         self.landingDelayMs = landingDelayMs
         self.onReactionChange = onReactionChange
+        self.onActiveReactionChange = onActiveReactionChange
         self.onBannerStart = onBannerStart
+        self.onSceneFadeChange = onSceneFadeChange
         _menuOpen = State(initialValue: menuOpen)
         _nerdsOpen = State(initialValue: nerdsOpen)
         _displayedGlow = State(initialValue: Glow(state.pose))
@@ -374,8 +379,10 @@ struct PanelView: View {
         }
         if let reaction = out.startReaction {
             nextReactionID += 1
-            activeReaction = ActiveReaction(id: nextReactionID, reaction: reaction)
+            let active = ActiveReaction(id: nextReactionID, reaction: reaction)
+            activeReaction = active
             onReactionChange?(reaction)
+            onActiveReactionChange?(active)
         }
         if let milestone = out.startBanner {
             presentBanner(milestone)
@@ -393,6 +400,7 @@ struct PanelView: View {
         activeReaction = nil
         reactionQueue.reactionFinished()
         onReactionChange?(nil)
+        onActiveReactionChange?(nil)
     }
 
     private func cancelReactionUI() {
@@ -401,6 +409,7 @@ struct PanelView: View {
         snap.disablesAnimations = true
         withTransaction(snap) { activeReaction = nil }
         onReactionChange?(nil)
+        onActiveReactionChange?(nil)
     }
 
     private func presentBanner(_ milestone: LearningMilestone) {
@@ -580,11 +589,14 @@ struct PanelView: View {
         VStack(spacing: 0) {
             header
             SceneView(
-                daypart: state.daypart,
+                sceneTime: state.sceneTime,
                 pose: state.pose,
+                lowPowerMode: state.lowPowerMode,
+                reduceMotionOverride: reduceMotionOverride,
                 reaction: displayedReaction,
                 reactionOverride: reactionOverride,
-                onReactionComplete: { finishReaction(id: $0) }
+                onReactionComplete: { finishReaction(id: $0) },
+                onFadeChange: onSceneFadeChange
             )
                 .overlay(alignment: .bottom) {
                     if state.problem != nil {
