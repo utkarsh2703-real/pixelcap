@@ -43,47 +43,183 @@ struct BatteryMeter: View {
     var percent: Int?
     var limit: Int?
     var glow: Glow
+    var fillOverride: CGFloat? = nil
+    var capOverride: CGFloat? = nil
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.meterPhase) private var meterPhase
+    @State private var displayedFill: CGFloat
+    @State private var displayedCap: CGFloat
+    @State private var openingDeadline: Date?
+
+    init(percent: Int?, limit: Int?, glow: Glow, fillOverride: CGFloat? = nil, capOverride: CGFloat? = nil) {
+        self.percent = percent
+        self.limit = limit
+        self.glow = glow
+        self.fillOverride = fillOverride
+        self.capOverride = capOverride
+        _displayedFill = State(initialValue: Motion.meterFillWidth(percent: percent))
+        _displayedCap = State(initialValue: Motion.limitLocalX(limit))
+    }
+
+    private var targetFill: CGFloat { Motion.meterFillWidth(percent: percent) }
+    private var targetCap: CGFloat { Motion.limitLocalX(limit) }
+    private var activeFill: CGFloat { fillOverride ?? (meterPhase == .capturingOpen ? 0 : displayedFill) }
+    private var activeCap: CGFloat { capOverride ?? displayedCap }
+
+    var body: some View {
+        ZStack {
+            MeterTrackLayer(capX: activeCap)
+            MeterFillLayer(fillWidth: activeFill, glow: glow)
+            MeterMarkerLayer(capX: activeCap)
+        }
+        .frame(height: 28)
+        .onAppear {
+            if meterPhase == .capturingOpen {
+                displayedFill = 0
+                openingDeadline = nil
+            } else {
+                displayedFill = targetFill
+            }
+            displayedCap = targetCap
+        }
+        .onChange(of: meterPhase) { _, phase in
+            switch phase {
+            case .capturingOpen:
+                openingDeadline = nil
+                displayedFill = 0
+            case .openingFill(let deadline):
+                if reduceMotion {
+                    openingDeadline = nil
+                    displayedFill = targetFill
+                } else {
+                    openingDeadline = deadline
+                    let remaining = max(0, deadline.timeIntervalSinceNow)
+                    withAnimation(Motion.curve(seconds: remaining)) { displayedFill = targetFill }
+                }
+            case .settled:
+                openingDeadline = nil
+                if displayedFill != targetFill {
+                    if reduceMotion || percent == nil {
+                        displayedFill = targetFill
+                    } else {
+                        withAnimation(Motion.curve(Motion.batteryLiveMs)) { displayedFill = targetFill }
+                    }
+                }
+            }
+        }
+        .onChange(of: percent) { _, newValue in
+            guard meterPhase != .capturingOpen else { return }
+            let target = Motion.meterFillWidth(percent: newValue)
+            if newValue == nil || reduceMotion {
+                openingDeadline = nil
+                displayedFill = target
+            } else if let deadline = openingDeadline, deadline > Date() {
+                withAnimation(Motion.curve(seconds: deadline.timeIntervalSinceNow)) { displayedFill = target }
+            } else {
+                openingDeadline = nil
+                withAnimation(Motion.curve(Motion.batteryLiveMs)) { displayedFill = target }
+            }
+        }
+        .onChange(of: limit) { _, newValue in
+            let target = Motion.limitLocalX(newValue)
+            if reduceMotion {
+                displayedCap = target
+            } else {
+                withAnimation(Motion.curve(Motion.limitTravelMs)) { displayedCap = target }
+            }
+        }
+        .onChange(of: reduceMotion) { _, reduced in
+            guard reduced else { return }
+            openingDeadline = nil
+            displayedFill = meterPhase == .capturingOpen ? 0 : targetFill
+            displayedCap = targetCap
+        }
+        .accessibilityElement()
+        .accessibilityLabel("Battery")
+        .accessibilityValue(percent.map { "\($0)%" } ?? "unknown")
+    }
+
+    fileprivate static func segmentPath(width: CGFloat, bar: CGRect) -> Path {
+        var segments = Path()
+        for index in 0..<20 {
+            let (left, right) = Motion.meterSegment(index: index, width: width)
+            segments.addRect(CGRect(x: left, y: bar.minY, width: right - left, height: bar.height))
+        }
+        return segments
+    }
+}
+
+private struct MeterTrackLayer: View, Animatable {
+    var capX: CGFloat
+
+    var animatableData: CGFloat {
+        get { capX }
+        set { capX = newValue }
+    }
 
     var body: some View {
         Canvas { context, size in
             let bar = CGRect(x: 0, y: 5, width: size.width, height: 18)
-            let charge = (size.width * CGFloat(percent ?? 0) / 100 * 2).rounded() / 2
-            let cap = limit.flatMap { $0 < 100 ? size.width * CGFloat($0) / 100 : nil }
-            var segments = Path()
-            for index in 0..<20 {
-                let left = ((size.width + 2) / 20 * CGFloat(index) * 2).rounded() / 2
-                let right = ((size.width + 2) / 20 * CGFloat(index + 1) * 2).rounded() / 2 - 2
-                segments.addRect(CGRect(x: left, y: bar.minY, width: right - left, height: bar.height))
-            }
-            context.clip(to: segments)
+            context.clip(to: BatteryMeter.segmentPath(width: size.width, bar: bar))
             context.fill(Path(bar), with: .color(Theme.track))
-
-            if let cap {
+            let snappedCap = Motion.snap(capX)
+            if snappedCap < size.width {
                 context.drawLayer { layer in
-                    layer.clip(to: Path(CGRect(x: cap, y: bar.minY, width: size.width - cap, height: bar.height)))
+                    layer.clip(to: Path(CGRect(x: snappedCap, y: bar.minY, width: size.width - snappedCap, height: bar.height)))
                     var stripes = Path()
-                    for x in stride(from: cap - 20, to: size.width + 20, by: 7) {
+                    // Anchored at local x = 0 (panel x = 20) so the hatch never slides as the cap moves.
+                    for x in stride(from: CGFloat(-20), to: size.width + 20, by: 7) {
                         stripes.move(to: CGPoint(x: x, y: bar.maxY))
                         stripes.addLine(to: CGPoint(x: x + bar.height, y: bar.minY))
                     }
                     layer.stroke(stripes, with: .color(Theme.stripe), lineWidth: 2)
                 }
             }
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+private struct MeterFillLayer: View, Animatable {
+    var fillWidth: CGFloat
+    var glow: Glow
+
+    var animatableData: CGFloat {
+        get { fillWidth }
+        set { fillWidth = newValue }
+    }
+
+    var body: some View {
+        Canvas { context, size in
+            let charge = max(0, Motion.snap(fillWidth))
+            guard charge > 0 else { return }
+            let bar = CGRect(x: 0, y: 5, width: size.width, height: 18)
+            context.clip(to: BatteryMeter.segmentPath(width: size.width, bar: bar))
             context.fill(Path(CGRect(x: 0, y: bar.minY, width: charge, height: bar.height)), with: .color(glow.main))
             context.fill(Path(CGRect(x: 0, y: bar.maxY - 3, width: charge, height: 3)), with: .color(glow.shade))
         }
-        .frame(height: 28)
-        .overlay(alignment: .leading) {
-            if let limit, limit < 100 {
-                Theme.text.frame(width: 4, height: 28)
-                    .padding(.horizontal, 2)
-                    .background(Theme.bg)
-                    .offset(x: 280 * CGFloat(limit) / 100 - 4)
-            }
+        .allowsHitTesting(false)
+    }
+}
+
+private struct MeterMarkerLayer: View, Animatable {
+    var capX: CGFloat
+
+    var animatableData: CGFloat {
+        get { capX }
+        set { capX = newValue }
+    }
+
+    var body: some View {
+        Canvas { context, size in
+            let snappedCap = Motion.snap(capX)
+            guard snappedCap < size.width else { return }
+            context.clip(to: Path(CGRect(origin: .zero, size: size)))
+            context.fill(Path(CGRect(x: snappedCap - 4, y: 0, width: 8, height: size.height)), with: .color(Theme.bg))
+            context.fill(Path(CGRect(x: snappedCap - 2, y: 0, width: 4, height: size.height)), with: .color(Theme.text))
         }
-        .accessibilityElement()
-        .accessibilityLabel("Battery")
-        .accessibilityValue(percent.map { "\($0)%" } ?? "unknown")
+        .allowsHitTesting(false)
     }
 }
 
