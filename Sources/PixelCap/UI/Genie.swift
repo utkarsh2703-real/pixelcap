@@ -26,6 +26,29 @@ struct Genie {
         return (y, edge(icon.lowerBound, panel.lowerBound), edge(icon.upperBound, panel.upperBound))
     }
 
+    /// Snapped strip frame in GenieWindow coordinates (origin bottom-left).
+    /// Returns nil when hidden at `progress == 0` or completely above the icon edge.
+    func stripFrame(index: Int, stripHeight: CGFloat, containerHeight: CGFloat, progress: CGFloat) -> CGRect? {
+        guard progress > 0 else { return nil }
+        let top = line(CGFloat(index) * stripHeight, progress: progress)
+        let bottom = line(CGFloat(index + 1) * stripHeight, progress: progress)
+        let topDist = Motion.snap(top.y)
+        let bottomDist = Motion.snap(bottom.y)
+        guard bottomDist > 0 else { return nil }
+        let left = Motion.snap(top.left)
+        let right = Motion.snap(top.right)
+        return CGRect(x: left, y: containerHeight - bottomDist,
+                      width: max(0, right - left), height: max(0, bottomDist - topDist))
+    }
+
+    /// Remaining seconds when reversing or continuing from `progress` in `opening` direction.
+    static func remainingDuration(progress: CGFloat, opening: Bool) -> CFTimeInterval {
+        let p = Double(min(max(progress, 0), 1))
+        let distance = opening ? (1 - p) : p
+        let full = Motion.seconds(opening ? Motion.genieOpenMs : Motion.genieCloseMs)
+        return distance * full
+    }
+
     private static func ease(_ value: CGFloat) -> CGFloat {
         let t = min(max(value, 0), 1)
         return t * t * (3 - 2 * t)
@@ -35,17 +58,20 @@ struct Genie {
 /// A see-through window that plays the effect with a picture of the panel.
 @MainActor
 final class GenieWindow: NSPanel {
-    static let duration: CFTimeInterval = 0.4
+    static var openDuration: CFTimeInterval { Motion.seconds(Motion.genieOpenMs) }
+    static var closeDuration: CFTimeInterval { Motion.seconds(Motion.genieCloseMs) }
     private static let stripHeight: CGFloat = 2
 
     /// Can be flipped midway to turn the panel around.
     var opening: Bool
-    private var progress: CGFloat
+    private(set) var progress: CGFloat
     private let shape: Genie
     private var strips: [CALayer] = []
     private let done: () -> Void
     private var link: CADisplayLink?
     private var lastTick: CFTimeInterval?
+
+    var isRunning: Bool { link != nil }
 
     init(image: CGImage, panel: NSRect, anchor: NSRect, opening: Bool, done: @escaping () -> Void) {
         self.opening = opening
@@ -67,6 +93,7 @@ final class GenieWindow: NSPanel {
 
         let view = NSView(frame: NSRect(origin: .zero, size: frame.size))
         let root = CALayer()
+        root.masksToBounds = true
         view.layer = root
         view.wantsLayer = true
         view.setAccessibilityElement(false)
@@ -75,6 +102,8 @@ final class GenieWindow: NSPanel {
         for offset in stride(from: 0, to: panel.height, by: Self.stripHeight) {
             let strip = CALayer()
             strip.contents = image.cropping(to: CGRect(x: 0, y: offset * scale, width: CGFloat(image.width), height: Self.stripHeight * scale))
+            strip.magnificationFilter = .nearest
+            strip.minificationFilter = .nearest
             strip.edgeAntialiasingMask = []
             root.addSublayer(strip)
             strips.append(strip)
@@ -89,14 +118,20 @@ final class GenieWindow: NSPanel {
         link?.add(to: .main, forMode: .common)
     }
 
+    func stop() {
+        link?.invalidate()
+        link = nil
+        lastTick = nil
+    }
+
     @objc private func tick(_ link: CADisplayLink) {
         // A slow first frame shouldn't make the panel jump.
         let step = min(link.timestamp - (lastTick ?? link.timestamp), 1.0 / 30)
         lastTick = link.timestamp
-        move(to: progress + CGFloat(step / Self.duration) * (opening ? 1 : -1))
+        let duration = opening ? Self.openDuration : Self.closeDuration
+        move(to: progress + CGFloat(step / duration) * (opening ? 1 : -1))
         guard progress == (opening ? 1 : 0) else { return }
-        link.invalidate()
-        self.link = nil
+        stop()
         done()
     }
 
@@ -109,10 +144,13 @@ final class GenieWindow: NSPanel {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         for (index, strip) in strips.enumerated() {
-            let line = shape.line(CGFloat(index) * Self.stripHeight, progress: progress)
-            strip.isHidden = line.y < 0 || progress == 0
-            strip.frame = CGRect(x: line.left, y: frame.height - line.y - Self.stripHeight,
-                                 width: line.right - line.left, height: Self.stripHeight)
+            if let rect = shape.stripFrame(index: index, stripHeight: Self.stripHeight,
+                                           containerHeight: frame.height, progress: progress) {
+                strip.isHidden = false
+                strip.frame = rect
+            } else {
+                strip.isHidden = true
+            }
         }
         CATransaction.commit()
     }
