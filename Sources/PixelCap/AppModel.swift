@@ -59,7 +59,7 @@ final class AppModel: ObservableObject {
         }
         for name in [Notification.Name.NSSystemClockDidChange, .NSSystemTimeZoneDidChange] {
             NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.updateScene() }
+                MainActor.assumeIsolated { self?.sample(recheck: true) }
             }
         }
         sample(recheck: true)
@@ -192,9 +192,9 @@ final class AppModel: ObservableObject {
             settings.topUp = topUp
             save()
         }
-        if recheck || plugChanged || topUpEnded || Date.now.timeIntervalSince(lastPlanned) >= 3600 {
+        if recheck || plugChanged || topUpEnded || abs(Date.now.timeIntervalSince(lastPlanned)) >= 3600 {
             lastPlanned = .now
-            insight = LimitPlanner.explain(history: history, now: .now, calendar: .current)
+            insight = LimitPlanner.explain(history: history, now: .now, calendar: .current, pluggedIn: now.onAC)
             charts = UsageCharts(history: history, now: .now, calendar: .current)
             apply(LimitPolicy.target(settings, planned: plan.limit))
             remindToPlugIn(now)
