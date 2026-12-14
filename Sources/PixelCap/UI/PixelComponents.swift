@@ -84,21 +84,33 @@ private struct AnimatableScalar<Content: View>: View, Animatable {
     var body: some View { content(value) }
 }
 
+struct SceneFadeSnapshot: Equatable {
+    var from: TimeOfDay
+    var to: TimeOfDay
+    var opacity: Double
+}
+
 /// The rooftop, with VOLT standing on it.
 struct SceneView: View {
-    var daypart: Daypart
+    var sceneTime: SceneTime
     var pose: Pose
+    var lowPowerMode: Bool = false
+    var reduceMotionOverride: Bool? = nil
     var reaction: ActiveReaction? = nil
     var reactionOverride: ReactionSnapshot? = nil
+    var fadeOverride: SceneFadeSnapshot? = nil
     var onReactionComplete: (Int) -> Void = { _ in }
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var onFadeChange: ((Bool) -> Void)? = nil
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            backdrop(.night)
-            backdrop(.day)
-                .opacity(daypart == .day ? 1 : 0)
-                .animation(reduceMotion ? nil : .easeInOut(duration: 2), value: daypart)
+            SceneBackdropHost(
+                sceneTime: sceneTime,
+                lowPowerMode: lowPowerMode,
+                reduceMotionOverride: reduceMotionOverride,
+                fadeOverride: fadeOverride,
+                onFadeChange: onFadeChange
+            )
             if let override = reactionOverride {
                 VoltReactionLayer(pose: pose, reaction: override.reaction, elapsedMs: override.elapsedMs)
             } else if let reaction {
@@ -108,14 +120,142 @@ struct SceneView: View {
                 Image(nsImage: volt).resizable().frame(width: 149, height: 149).padding(.bottom, 5)
             }
         }
-        .frame(width: 320, height: 152)
+        .frame(width: 320, height: 152, alignment: .bottom)
         .clipped()
         .accessibilityHidden(true)
     }
+}
 
-    @ViewBuilder private func backdrop(_ part: Daypart) -> some View {
-        if let image = Art.image(Art.name(part)) {
-            Image(nsImage: image).resizable().frame(width: 320, height: 160).frame(width: 320, height: 152).clipped()
+/// Owns backdrop fade state so VOLT, reactions and banners are untouched while the sky changes.
+private struct SceneBackdropHost: View {
+    private struct ActiveFade: Equatable {
+        var id: Int
+        var from: TimeOfDay
+        var to: TimeOfDay
+    }
+
+    var sceneTime: SceneTime
+    var lowPowerMode: Bool
+    var reduceMotionOverride: Bool?
+    var fadeOverride: SceneFadeSnapshot?
+    var onFadeChange: ((Bool) -> Void)?
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.panelLanded) private var panelLanded
+    @Environment(\.meterPhase) private var meterPhase
+    @Environment(\.panelSession) private var session
+    @State private var activeFade: ActiveFade?
+    @State private var nextFadeID = 0
+
+    private var effectiveReduceMotion: Bool { reduceMotionOverride ?? reduceMotion }
+    private var canFade: Bool {
+        sceneTime.fades && panelLanded && meterPhase != .capturingOpen && !effectiveReduceMotion && !lowPowerMode
+    }
+
+    var body: some View {
+        ZStack {
+            if let override = fadeOverride {
+                SceneFadeView(outgoing: override.from, incoming: override.to, opacity: override.opacity)
+            } else if let fade = activeFade, fade.to == sceneTime.time, canFade {
+                SceneFadeRunner(fade: fade) { finishedID in
+                    finishFade(id: finishedID)
+                }
+                .id(fade.id)
+            } else {
+                SceneBackdrop(time: sceneTime.time)
+            }
+        }
+        .onChange(of: sceneTime.time) { oldTime, newTime in
+            guard oldTime != newTime else { return }
+            if canFade {
+                let wasFading = activeFade != nil
+                nextFadeID += 1
+                activeFade = ActiveFade(id: nextFadeID, from: oldTime, to: newTime)
+                if !wasFading { onFadeChange?(true) }
+            } else {
+                cancelFade()
+            }
+        }
+        .onChange(of: canFade) { _, allowed in
+            if !allowed { cancelFade() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: PanelWindow.didHide)) { note in
+            guard session?.window == nil || note.object as AnyObject? === session?.window else { return }
+            cancelFade()
+        }
+        .onDisappear {
+            cancelFade()
+        }
+    }
+
+    private func finishFade(id: Int) {
+        guard activeFade?.id == id else { return }
+        var snap = Transaction()
+        snap.disablesAnimations = true
+        withTransaction(snap) { activeFade = nil }
+        onFadeChange?(false)
+    }
+
+    private func cancelFade() {
+        guard activeFade != nil else { return }
+        var snap = Transaction()
+        snap.disablesAnimations = true
+        withTransaction(snap) { activeFade = nil }
+        onFadeChange?(false)
+    }
+
+    private struct SceneFadeRunner: View {
+        var fade: ActiveFade
+        var onComplete: (Int) -> Void
+
+        @State private var opacity: Double = 0
+        @State private var started = false
+
+        var body: some View {
+            SceneFadeView(outgoing: fade.from, incoming: fade.to, opacity: opacity)
+                .onAppear {
+                    guard !started else { return }
+                    started = true
+                    let runID = fade.id
+                    withAnimation(Motion.sceneFade()) {
+                        opacity = 1
+                    } completion: {
+                        onComplete(runID)
+                    }
+                }
+        }
+    }
+}
+
+private struct SceneFadeView: View, Animatable {
+    var outgoing: TimeOfDay
+    var incoming: TimeOfDay
+    var opacity: Double
+
+    var animatableData: Double {
+        get { opacity }
+        set { opacity = newValue }
+    }
+
+    var body: some View {
+        ZStack {
+            SceneBackdrop(time: outgoing)
+            SceneBackdrop(time: incoming)
+                .opacity(opacity)
+        }
+    }
+}
+
+private struct SceneBackdrop: View {
+    var time: TimeOfDay
+
+    var body: some View {
+        if let image = Art.image(Art.name(time)) {
+            Image(nsImage: image)
+                .resizable()
+                .frame(width: 320, height: 160)
+                .frame(width: 320, height: 152)
+                .clipped()
         }
     }
 }

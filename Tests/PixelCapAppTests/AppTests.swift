@@ -257,7 +257,7 @@ import Testing
 
     @Test @MainActor func artworkLoads() throws {
         Art.folder = resources.appending(path: "Art")
-        #expect(Art.names.count == 7)
+        #expect(Art.names.count == 9)
         for name in Art.names {
             let image = try #require(Art.image(name), "missing \(name)")
             let pixels = try #require(image.representations.first)
@@ -280,23 +280,23 @@ import Testing
         Art.folder = resources.appending(path: "Art")
         let folder = URL(filePath: ProcessInfo.processInfo.environment["PIXELCAP_SNAPSHOTS"]!)
         func state(_ percent: Int, _ status: StatusLabel, _ mode: Mode, _ limit: Int?, _ reason: String = "", temperature: Double = 31.5,
-                   topUp: Bool = false, problem: PanelState.Problem? = nil, daypart: Daypart = .night, update: PanelState.Update? = nil) -> PanelState {
+                   topUp: Bool = false, problem: PanelState.Problem? = nil, time: TimeOfDay = .night, update: PanelState.Update? = nil) -> PanelState {
             PanelState(battery: BatteryInfo(percent: percent, onAC: status != .onBattery, isCharging: status == .charging), status: status,
                        health: 89, cycles: 340, temperature: temperature, mode: mode, limit: limit, reason: reason,
-                       toppingUp: topUp, launchAtLogin: true, problem: problem, daypart: daypart, update: update)
+                       toppingUp: topUp, launchAtLogin: true, problem: problem, sceneTime: SceneTime(time), update: update)
         }
         let enough = "80% IS ENOUGH TODAY"
-        try write(PanelView(state: state(80, .holding, .auto, 80, enough, daypart: .day)), to: folder.appending(path: "day.png"), scale: 2)
-        try write(PanelView(state: state(80, .holding, .auto, 80, enough, daypart: .night)), to: folder.appending(path: "night.png"), scale: 2)
+        try write(PanelView(state: state(80, .holding, .auto, 80, enough, time: .afternoon)), to: folder.appending(path: "day.png"), scale: 2)
+        try write(PanelView(state: state(80, .holding, .auto, 80, enough, time: .night)), to: folder.appending(path: "night.png"), scale: 2)
         let rows: [[PanelView]] = [[
-            PanelView(state: state(62, .charging, .auto, 95, "95% - BUSY FROM 12PM", daypart: .day)),
+            PanelView(state: state(62, .charging, .auto, 95, "95% - BUSY FROM 12PM", time: .afternoon)),
             PanelView(state: state(84, .holding, .manual, 85, update: .available("1.0.0"))),
             PanelView(state: state(15, .onBattery, .off, nil, update: .installing)),
-            PanelView(state: state(71, .charging, .manual, 80, temperature: 41.2, daypart: .day)),
+            PanelView(state: state(71, .charging, .manual, 80, temperature: 41.2, time: .afternoon)),
         ], [
-            PanelView(state: state(100, .full, .manual, 100, daypart: .day)),
+            PanelView(state: state(100, .full, .manual, 100, time: .afternoon)),
             PanelView(state: state(90, .charging, .auto, 100, topUp: true, problem: .reminders)),
-            PanelView(state: state(100, .onBattery, .auto, 80, "LEARNING 6/10 DAYS", daypart: .day), menuOpen: true),
+            PanelView(state: state(100, .onBattery, .auto, 80, "LEARNING 6/10 DAYS", time: .afternoon), menuOpen: true),
             PanelView(state: PanelState(mode: .auto, limit: 80, reason: "LEARNING 0/10 DAYS", toppingUp: false, launchAtLogin: false, problem: .unsupported)),
         ]]
         let sheet = VStack(spacing: 24) {
@@ -323,7 +323,7 @@ import Testing
         try write(nerds, to: folder.appending(path: "nerds.png"), scale: 2)
 
         // The genie, from a picture of the real window.
-        let panel = PanelWindow(rootView: PanelView(state: state(62, .charging, .auto, 95, "95% - BUSY FROM 12PM", daypart: .day)))
+        let panel = PanelWindow(rootView: PanelView(state: state(62, .charging, .auto, 95, "95% - BUSY FROM 12PM", time: .afternoon)))
         panel.show(below: NSRect(x: 900, y: 876, width: 22, height: 22), visible: NSRect(x: 0, y: 0, width: 1060, height: 876), animated: false)
         defer { panel.hide(animated: false) }
         let picture = try #require(panel.picture())
@@ -355,7 +355,7 @@ import Testing
         let dayPanelState = PanelState(
             battery: BatteryInfo(percent: 80, onAC: true, isCharging: false), status: .holding,
             health: 89, cycles: 340, temperature: 31.5, mode: .auto, limit: 80, reason: enough,
-            toppingUp: false, launchAtLogin: true, daypart: .day, insight: ready, charts: sampleCharts
+            toppingUp: false, launchAtLogin: true, sceneTime: SceneTime(.afternoon), insight: ready, charts: sampleCharts
         )
 
         // 01 Genie: 0 / 52 / 104 / 156 / 208 / 260 ms (opening with empty meter).
@@ -593,7 +593,7 @@ import Testing
 
         // 05-banner
         try write(
-            PanelView(state: state(80, .holding, .auto, 80, enough, daypart: .day),
+            PanelView(state: state(80, .holding, .auto, 80, enough, time: .afternoon),
                       bannerOverride: (.weekdaysReady, 1)),
             to: folder.appending(path: "p2-screen-05-banner.png"), scale: 2
         )
@@ -654,36 +654,36 @@ import Testing
         ]
         try write(HStack(spacing: 16) {
             ForEach(bannerSamples, id: \.0) { _, progress in
-                PanelView(state: state(80, .holding, .auto, 80, enough, daypart: .day),
+                PanelView(state: state(80, .holding, .auto, 80, enough, time: .afternoon),
                           bannerOverride: (.weekdaysReady, progress))
             }
         }.padding(16).background(Color(hex: 0x070B1B)), to: folder.appending(path: "p2-mid-04-banner.png"), scale: 2)
 
         // Phase 3 screens (14 peak panels, 640 x 1032 px) & storyboards (9 boards, 640 x 304 px scenes).
         func p3State(_ percent: Int, _ status: StatusLabel, _ mode: Mode, _ limit: Int?, _ reason: String = "",
-                     temperature: Double, topUp: Bool = false, daypart: Daypart) -> PanelState {
+                     temperature: Double, topUp: Bool = false, time: TimeOfDay) -> PanelState {
             PanelState(
                 battery: BatteryInfo(percent: percent, onAC: status != .onBattery, isCharging: status == .charging),
                 status: status, health: 96, cycles: 127, temperature: temperature,
                 mode: mode, limit: limit, reason: reason, toppingUp: topUp,
-                launchAtLogin: true, daypart: daypart
+                launchAtLogin: true, sceneTime: SceneTime(time)
             )
         }
 
-        let p3Screens: [(name: String, reaction: VoltReaction, banner: (LearningMilestone, CGFloat)?, makeState: (Daypart) -> PanelState)] = [
-            ("01-power-struggle", .powerStruggle, nil, { p3State(17, .onBattery, .off, nil, temperature: 28.5, daypart: $0) }),
-            ("02-system-upgrade", .systemUpgrade, nil, { p3State(85, .holding, .manual, 85, temperature: 29.5, daypart: $0) }),
-            ("03-eureka", .eureka, (.weekdaysReady, 1), { p3State(80, .holding, .auto, 80, enough, temperature: 29.5, daypart: $0) }),
-            ("04-victory", .victory, nil, { p3State(91, .onBattery, .auto, 80, enough, temperature: 29.5, daypart: $0) }),
-            ("05-tiny-victory", .tinyVictory, nil, { p3State(85, .holding, .manual, 85, temperature: 29.5, daypart: $0) }),
-            ("06-power-surge", .powerSurge, nil, { p3State(67, .charging, .auto, 100, temperature: 32.5, topUp: true, daypart: $0) }),
-            ("07-tiny-surge", .tinyPowerSurge, nil, { p3State(62, .charging, .auto, 95, "95% - BUSY FROM 12PM", temperature: 32.5, daypart: $0) }),
+        let p3Screens: [(name: String, reaction: VoltReaction, banner: (LearningMilestone, CGFloat)?, makeState: (TimeOfDay) -> PanelState)] = [
+            ("01-power-struggle", .powerStruggle, nil, { p3State(17, .onBattery, .off, nil, temperature: 28.5, time: $0) }),
+            ("02-system-upgrade", .systemUpgrade, nil, { p3State(85, .holding, .manual, 85, temperature: 29.5, time: $0) }),
+            ("03-eureka", .eureka, (.weekdaysReady, 1), { p3State(80, .holding, .auto, 80, enough, temperature: 29.5, time: $0) }),
+            ("04-victory", .victory, nil, { p3State(91, .onBattery, .auto, 80, enough, temperature: 29.5, time: $0) }),
+            ("05-tiny-victory", .tinyVictory, nil, { p3State(85, .holding, .manual, 85, temperature: 29.5, time: $0) }),
+            ("06-power-surge", .powerSurge, nil, { p3State(67, .charging, .auto, 100, temperature: 32.5, topUp: true, time: $0) }),
+            ("07-tiny-surge", .tinyPowerSurge, nil, { p3State(62, .charging, .auto, 95, "95% - BUSY FROM 12PM", temperature: 32.5, time: $0) }),
         ]
         for spec in p3Screens {
-            for (suffix, part) in [("day", Daypart.day), ("night", Daypart.night)] {
+            for (suffix, time) in [("day", TimeOfDay.afternoon), ("night", TimeOfDay.night)] {
                 try write(
                     PanelView(
-                        state: spec.makeState(part),
+                        state: spec.makeState(time),
                         bannerOverride: spec.banner,
                         reactionOverride: ReactionSnapshot(reaction: spec.reaction, elapsedMs: Double(spec.reaction.peakMs))
                     ),
@@ -693,9 +693,9 @@ import Testing
             }
         }
 
-        func storyScene(reaction: VoltReaction, pose: Pose, ms: Int, daypart: Daypart = .night, showBanner: Bool = false) -> some View {
+        func storyScene(reaction: VoltReaction, pose: Pose, ms: Int, time: TimeOfDay = .night, showBanner: Bool = false) -> some View {
             let bannerProgress: CGFloat = ms <= 0 ? 0 : ms >= Motion.bannerEnterMs ? 1 : CGFloat(Motion.ease(Double(ms) / Double(Motion.bannerEnterMs)))
-            return SceneView(daypart: daypart, pose: pose, reactionOverride: ReactionSnapshot(reaction: reaction, elapsedMs: Double(ms)))
+            return SceneView(sceneTime: SceneTime(time), pose: pose, reactionOverride: ReactionSnapshot(reaction: reaction, elapsedMs: Double(ms)))
                 .overlay(alignment: .bottom) {
                     if showBanner && ms > 0 {
                         MilestoneBannerView(text: FindingsCopy.milestoneText(.weekdaysReady), progress: bannerProgress)
@@ -703,10 +703,10 @@ import Testing
                 }
         }
 
-        func storyRow(_ frames: [(pose: Pose, ms: Int)], reaction: VoltReaction, daypart: Daypart = .night, showBanner: Bool = false) -> some View {
+        func storyRow(_ frames: [(pose: Pose, ms: Int)], reaction: VoltReaction, time: TimeOfDay = .night, showBanner: Bool = false) -> some View {
             HStack(spacing: 12) {
                 ForEach(Array(frames.enumerated()), id: \.offset) { _, frame in
-                    storyScene(reaction: reaction, pose: frame.pose, ms: frame.ms, daypart: daypart, showBanner: showBanner)
+                    storyScene(reaction: reaction, pose: frame.pose, ms: frame.ms, time: time, showBanner: showBanner)
                 }
             }
         }
@@ -731,18 +731,61 @@ import Testing
             )
         }
 
-        // 04-victory has two rows: holding (night) and charging alternative (day).
+        // 04-victory has two rows: holding (night) and charging alternative (afternoon).
         let victoryTimes = [0, 140, 260, 360, 520, 680, 800, 960]
         try write(
             VStack(spacing: 18) {
-                storyRow(victoryTimes.map { (.holding, $0) }, reaction: .victory, daypart: .night)
-                storyRow(victoryTimes.map { (.charging, $0) }, reaction: .victory, daypart: .day)
+                storyRow(victoryTimes.map { (.holding, $0) }, reaction: .victory, time: .night)
+                storyRow(victoryTimes.map { (.charging, $0) }, reaction: .victory, time: .afternoon)
             }
             .padding(18)
             .background(Color(hex: 0x070B1B)),
             to: folder.appending(path: "p3-story-04-victory.png"),
             scale: 2
         )
+
+        // Phase 4 panels (16 full panels, 640 x 1032 px) and 4 transition storyboards (640 x 1520 px).
+        let phase4Times: [(name: String, time: TimeOfDay)] = [
+            ("morning", .morning), ("afternoon", .afternoon), ("evening", .evening), ("night", .night),
+        ]
+        let phase4Poses: [(name: String, makeState: (TimeOfDay) -> PanelState)] = [
+            ("holding", { p3State(85, .holding, .manual, 85, temperature: 29.5, time: $0) }),
+            ("charging", { p3State(67, .charging, .auto, 100, temperature: 32.5, topUp: true, time: $0) }),
+            ("hot", { p3State(85, .holding, .manual, 85, temperature: 59.5, time: $0) }),
+            ("low", { p3State(17, .onBattery, .off, nil, temperature: 28.5, time: $0) }),
+        ]
+        for t in phase4Times {
+            for p in phase4Poses {
+                try write(
+                    PanelView(state: p.makeState(t.time)),
+                    to: folder.appending(path: "phase4-\(t.name)-\(p.name).png"),
+                    scale: 2
+                )
+            }
+        }
+
+        let phase4Transitions: [(name: String, from: TimeOfDay, to: TimeOfDay)] = [
+            ("morning-to-afternoon", .morning, .afternoon),
+            ("afternoon-to-evening", .afternoon, .evening),
+            ("evening-to-night", .evening, .night),
+            ("night-to-morning", .night, .morning),
+        ]
+        let blendStops: [Double] = [0, 0.25, 0.5, 0.75, 1]
+        for transition in phase4Transitions {
+            try write(
+                VStack(spacing: 0) {
+                    ForEach(Array(blendStops.enumerated()), id: \.offset) { _, opacity in
+                        SceneView(
+                            sceneTime: SceneTime(transition.to),
+                            pose: .holding,
+                            fadeOverride: SceneFadeSnapshot(from: transition.from, to: transition.to, opacity: opacity)
+                        )
+                    }
+                },
+                to: folder.appending(path: "phase4-story-\(transition.name).png"),
+                scale: 2
+            )
+        }
     }
 
     @MainActor private func write(_ view: some View, to url: URL, scale: CGFloat) throws {

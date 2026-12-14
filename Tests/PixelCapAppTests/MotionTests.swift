@@ -377,7 +377,7 @@ extension AppTests {
             battery: BatteryInfo(percent: percent, onAC: status != .onBattery, isCharging: status == .charging),
             status: status, health: 89, cycles: 340, temperature: 31.5,
             mode: mode, limit: limit, reason: "80% IS ENOUGH TODAY",
-            toppingUp: false, launchAtLogin: true, daypart: .day,
+            toppingUp: false, launchAtLogin: true, sceneTime: SceneTime(.afternoon),
             insight: insight, charts: charts
         )
     }

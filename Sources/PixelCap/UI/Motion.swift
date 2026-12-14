@@ -33,9 +33,11 @@ enum Motion {
     static let bannerEnterMs = 160
     static let bannerHoldMs = 3000
     static let bannerExitMs = 120
+    static let sceneFadeMs = 600
 
     static let standardCurve: (Double, Double, Double, Double) = (0.2, 0, 0.2, 1)
     static let genieCurve: (Double, Double, Double, Double) = (0, 0, 1, 1)
+    static let sceneFadeCurve: (Double, Double, Double, Double) = (0.42, 0, 0.58, 1)
     static let pageSlideDistance: CGFloat = 24
     static let findingsPageDistance: CGFloat = 16
     static let bannerOffsetY: CGFloat = 8
@@ -60,6 +62,11 @@ enum Motion {
 
     static func linear(seconds: Double) -> Animation {
         .linear(duration: max(seconds, 0))
+    }
+
+    static func sceneFade(_ ms: Int = sceneFadeMs) -> Animation {
+        let (x1, y1, x2, y2) = sceneFadeCurve
+        return .timingCurve(x1, y1, x2, y2, duration: max(seconds(ms), 0))
     }
 
     // MARK: - Snapping & easing
