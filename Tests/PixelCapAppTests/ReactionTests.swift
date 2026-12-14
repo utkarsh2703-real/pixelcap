@@ -508,7 +508,7 @@ extension AppTests {
     private final class ReactionHarness: ObservableObject {
         @Published var state: PanelState
         @Published var events = EventQueue()
-        @Published var reduceMotion: Bool? = nil
+        @Published var reduceMotion: Bool? = false
         var taken: [VoltEvent] = []
         var reactionLog: [VoltReaction?] = []
         var activeReaction: VoltReaction? = nil
