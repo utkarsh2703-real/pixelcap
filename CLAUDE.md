@@ -193,6 +193,7 @@ Probed 2026-12-13: an ad-hoc signed app can send notifications from `/Applicatio
 `FRONTEND_CONTRACT.md` is the detail; these are the rules.
 
 - **Events** (`VoltEvent.swift`): plugging in, unplugging, limit reached, low battery, top ups, learning milestones, a newly confirmed limit, and an update. Each real change gives one event. `AppModel` queues them until the panel takes them; moments expire after 10 seconds, news waits.
+- **Reactions** (`UI/VoltReaction.swift`, `ReactionQueue.swift`, from `Design/Phase3/design-spec.md`): VOLT reacts for under a second to seven of the events. One per opening, then one per new event; the most important wins. Milestone banners are never dropped for a reaction. None with Reduce Motion or Low Power Mode.
 - `settings.json` remembers the milestones celebrated and the last version run, so neither repeats. Both are optional fields.
 - **Findings** (`UsageFindings.swift`) and **learning progress** (`LearningProgress.swift`) are computed with the plan, from the same history. Without enough of it they are nil. No confidence scores.
 - **Time of day** (`TimeOfDay`): morning 07:00, afternoon 12:00, evening 17:00, night 21:00.
@@ -228,7 +229,7 @@ The approved look is `Design/Concepts/day-night.png`; `Design/Concepts/IMPLEMENT
 
 A status item opens a borderless window. `MenuBarExtra` isn't used because its window has rounded corners.
 
-**Motion** follows `Design/Phase1/motion-spec.md`; its numbers are in `UI/Motion.swift` and tested against `motion-values.json`. Everything takes under 350 ms, continues from what's on screen when interrupted, is instant with Reduce Motion, and stops when done. Animate shapes, not a `Canvas`: animating one made macOS set aside 50 to 90 MB for a moment. Measured 2026-12-14: no CPU use at rest, and about 8 MB more memory than v0.6.1.
+**Motion** follows `Design/Phase1/motion-spec.md`; its numbers are in `UI/Motion.swift` and tested against `motion-values.json`. Everything takes under 350 ms, continues from what's on screen when interrupted, is instant with Reduce Motion, and stops when done. Animate shapes, not a `Canvas`: animating one made macOS set aside 50 to 90 MB for a moment. Measured 2026-12-14, after also removing the Canvas from `PixelArt`: no CPU use at rest, and a steady 32 MB, 33 at most while things move (it peaked at 94 before).
 
 It opens out of the menu bar icon and closes back into it with a genie effect (`Genie.swift`, 260 ms open and 200 ms closed, reversible midway, skipped with Reduce Motion). macOS has no public API for the Dock's version, so ours bends a picture of the panel. That picture has an empty meter, which fills once the panel lands. Clicking the icon again, clicking elsewhere or pressing Escape closes it. The system owns the icon, so global click monitors see clicks on it and must ignore them.
 
@@ -339,7 +340,7 @@ macOS may occasionally charge to 100% to recalibrate, and may drain down to a ne
 
 **Status 2026-12-14:** the code for M1 to M6 is written, builds, and passes its unit tests. CI is green on GitHub. v0.8.0 is released. Still open: the manual checklist (§9.2), and the v1.0.0 release.
 
-**Redesign, agreed 2026-12-14:** (1) interface motion, released in v0.7.0, (2) findings and learning pages, released in v0.8.0, (3) VOLT's reactions, (4) four times of day. ChatGPT designs, Antigravity builds `UI/` on its own branch, Claude does the backend, review, merging and releases. Each phase is tested as a whole before release. Approved designs: `Design/Phase1/motion-spec.md`, `Design/Phase2/design-spec.md` with `copy.md`, and `Design/Phase3/design-spec.md`. The repo is public, so designs, tests and screenshots must use made-up usage, never the owner's history.
+**Redesign, agreed 2026-12-14:** (1) interface motion, released in v0.7.0, (2) findings and learning pages, released in v0.8.0, (3) VOLT's reactions, built and not yet released, (4) four times of day. ChatGPT designs, Antigravity builds `UI/` on its own branch, Claude does the backend, review, merging and releases. Each phase is tested as a whole before release. Approved designs: `Design/Phase1/motion-spec.md`, `Design/Phase2/design-spec.md` with `copy.md`, and `Design/Phase3/design-spec.md`. The repo is public, so designs, tests and screenshots must use made-up usage, never the owner's history.
 
 | M | Deliverable | Done when |
 |---|---|---|

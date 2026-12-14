@@ -113,6 +113,7 @@ struct PanelView: View {
     @State private var activeBanner: LearningMilestone?
     @State private var bannerProgress: CGFloat = 0
     @State private var bannerTask: Task<Void, Never>?
+    @State private var bannersFinished = 0
 
     init(
         state: PanelState,
@@ -200,6 +201,14 @@ struct PanelView: View {
         }
         .onChange(of: panelLanded) { _, landed in
             handleLandingChange(landed)
+        }
+        // Tasks see the panel as it was when they began, so what follows them runs from here.
+        .onChange(of: openingGateReady) { _, ready in
+            if ready { consumeEvents() }
+        }
+        .onChange(of: bannersFinished) { _, _ in
+            apply(reactionQueue.bannerFinished(eligible: canConsumeEvents))
+            consumeEvents()
         }
         .onChange(of: events) { _, newEvents in
             guard !newEvents.isEmpty else { return }
@@ -305,7 +314,6 @@ struct PanelView: View {
                 guard !Task.isCancelled, panelLanded else { return }
                 openingGateTask = nil
                 openingGateReady = true
-                consumeEvents()
             }
         } else {
             openingGateTask?.cancel()
@@ -453,8 +461,7 @@ struct PanelView: View {
             activeBanner = nil
             bannerProgress = 0
         }
-        apply(reactionQueue.bannerFinished(eligible: canConsumeEvents))
-        if canConsumeEvents { consumeEvents() }
+        bannersFinished += 1
     }
 
     private func cancelBannerUI() {
