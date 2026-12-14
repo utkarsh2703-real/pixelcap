@@ -74,6 +74,7 @@ final class PanelWindow: NSPanel {
             cancelGenie()
             session.setSettled()
             makeKeyAndOrderFront(nil)
+            session.markLanded()
             return
         }
         self.anchor = anchor
@@ -86,12 +87,14 @@ final class PanelWindow: NSPanel {
         }
         session.setSettled()
         makeKeyAndOrderFront(nil)
+        session.markLanded()
     }
 
     func hide(animated: Bool = PanelWindow.animates) {
         guard isOpen else { return }
         isOpen = false
         if let genie {
+            session.markClosed()
             if animated {
                 genie.opening = false
                 return
@@ -104,8 +107,10 @@ final class PanelWindow: NSPanel {
         }
         if animated, startGenie(opening: false, emptyMeter: false) {
             orderOut(nil)
+            session.markClosed()
             return
         }
+        session.markClosed()
         session.setSettled()
         orderOut(nil)
         NotificationCenter.default.post(name: Self.didHide, object: self)
@@ -127,9 +132,11 @@ final class PanelWindow: NSPanel {
                         self.session.startOpeningFill()
                     } else {
                         self.session.setSettled()
+                        self.session.markLanded()
                     }
                 }
             } else {
+                self.session.markClosed()
                 self.session.setSettled()
                 NotificationCenter.default.post(name: Self.didHide, object: self)
                 DispatchQueue.main.async { finished.orderOut(nil) }
@@ -153,7 +160,9 @@ final class PanelWindow: NSPanel {
         session.setSettled()
         if isOpen {
             makeKeyAndOrderFront(nil)
+            session.markLanded()
         } else {
+            session.markClosed()
             orderOut(nil)
             NotificationCenter.default.post(name: Self.didHide, object: self)
         }
@@ -176,6 +185,7 @@ private struct HostedPanel<Content: View>: View {
         content
             .environment(\.meterPhase, session.meterPhase)
             .environment(\.panelSession, session)
+            .environment(\.panelLanded, session.isLanded)
             .transaction {
                 // The opening picture must show where things are, not where they were.
                 guard session.meterPhase == .capturingOpen else { return }
