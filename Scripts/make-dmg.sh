@@ -4,6 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 version="${1:-0.0.0}"
 stage="$(mktemp -d)"
+trap 'rm -rf "$stage"' EXIT
 cp -R dist/PixelCap.app "$stage/"
 ln -s /Applications "$stage/Applications"
 hdiutil create -quiet -volname PixelCap -srcfolder "$stage" -format UDZO -ov "dist/PixelCap-$version.dmg"

@@ -9,6 +9,8 @@ swift build -c release --product PixelCap
 binary="$(swift build -c release --show-bin-path)/PixelCap"
 Scripts/make-icons.sh
 
+# Or files removed since the last build would stay in the app.
+rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/Fonts" "$app/Contents/Resources/Art"
 cp "$binary" "$app/Contents/MacOS/PixelCap"
 cp Resources/Info.plist "$app/Contents/Info.plist"
