@@ -124,19 +124,19 @@ Implements `protocol ChargeLimiting`. Tests use a fake.
 - **Optimized Battery Charging** also learns a routine and would compete with AUTO. When PixelCap first takes control, save whether it was on, then turn it off. On OFF or uninstall, restore the saved state. Verify this in M2.
 - Keep calls off the main thread.
 
-When PixelCap re-checks the limit: at launch, on wake, on plug or unplug, on any settings change, and hourly. If it was changed elsewhere, PixelCap reapplies its own target at the next check.
+When PixelCap re-checks the limit: at launch, on wake, on plug or unplug, on any settings change, when the clock or time zone changes, and hourly. If it was changed elsewhere, PixelCap reapplies its own target at the next check.
 
 ### 5.3 The planner (AUTO)
 
 The signal is **battery used while unplugged**, not general activity. Heavy use at a desk while plugged in doesn't need a fuller battery.
 
-**Recording.** `UsageHistory` stores unplugged sessions `{start, end, startPercent, endPercent}` and the dates the app was running. Keep 8 weeks. If the app wasn't running and continuity can't be known, close the session at its last known sample.
+**Recording.** `UsageHistory` stores unplugged sessions `{start, end, startPercent, endPercent}` and the dates the app was running. Keep 8 weeks. If the app wasn't running and continuity can't be known, close the session at its last known sample. A rise of up to 2 points on battery is the battery settling, not a charge, and stays in the same session.
 
 **Deciding.** `LimitPlanner` is a pure function of history, time and calendar:
 
 1. Take past days of the same type (weekday or weekend) from the last 4 weeks.
 2. If there are fewer than **10 weekdays** (or **4 weekend days**) recorded, return 80 with reason `LEARNING`.
-3. For each of those days, look at the same 12-hour window that starts now. Take the largest battery drop among unplugged sessions that start in that window, or 0 if there are none.
+3. For each of those days, look at the same 12-hour window that starts now. Take the largest battery drop among unplugged sessions that start in that window, or 0 if there are none. While plugged in, stretches that began up to an hour before the window count too, so running late doesn't lower the limit.
 4. Take the larger of:
    - **usual need:** the 75th percentile of those drops
    - **weekday routine:** the second-highest drop among the same day of the week, so a heavy Tuesday counts once it has happened twice in four weeks
@@ -144,12 +144,12 @@ The signal is **battery used while unplugged**, not general activity. Heavy use 
    A quieter weekday never lowers the limit below the usual need.
 5. `limit = drop + 20` (a 20-point reserve), rounded **up** to the next 5 and clamped to 80…100.
 
-The 12-hour window means the limit rises the evening before a busy morning, since the app can't act while the Mac sleeps. Day type is judged by each window's start date plus 6 hours, so Sunday evening plans for Monday.
+The 12-hour window means the limit rises the evening before a busy morning, since the app can't act while the Mac sleeps. Day type is judged by each window's start date plus 6 hours, so Sunday evening plans for Monday. A window counts as recorded if the app ran on the day being planned for.
 
 **Explaining.** The planner also returns a reason, shown in the panel:
 - `LEARNING 6/10 DAYS`
 - `80% IS ENOUGH TODAY`
-- `95% - BUSY FROM 2PM` (median start time of the sessions that drove the decision)
+- `95% - BUSY FROM 2PM` (median start time of the sessions that drove the decision, by the clock on those days)
 
 **For the Nerds.** `LimitPlanner.explain` returns the working behind the plan, and the menu's FOR THE NERDS page shows it: stretches recorded, biggest drop, days seen of each type, usual need, weekday routine, reserve and AUTO's pick. Needs show `--` while learning. The planner is statistics, not a neural network, and the page says so.
 
@@ -267,7 +267,7 @@ pixelcap/
 │   └── PixelCap/                # PixelCapApp, AppModel, PowerUILimiter, BatteryReader,
 │                                # Stores, Updater, Notifier, UI/
 ├── Resources/                   # Info.plist, Fonts/, Art/, OFL.txt
-├── Tests/                       # PixelCapCoreTests, PixelCapAppTests (stores, restore, icon, screenshots)
+├── Tests/                       # PixelCapCoreTests, PixelCapAppTests (stores, restore, updater, AppModel, live read-only sensors, icon, screenshots)
 ├── Scripts/                     # make-app.sh, make-icons.sh, draw-icon.swift, make-dmg.sh, make-update.sh, sign-update.swift, uninstall.sh
 └── .github/workflows/           # ci.yml, release.yml
 ```
@@ -282,8 +282,8 @@ Bundle ID `com.pixelcap.app`. Minimum macOS 26.4, where the charge limit first s
 
 | Area | Must cover |
 |---|---|
-| `LimitPlanner` | learning thresholds (9/10 weekdays, 3/4 weekend days); no unplugged use → 80; light, heavy and extreme days; rounding and clamping; the For the Nerds numbers; one outlier day doesn't force 100; weekly routines starting, stopping and happening only once; a six-week simulation; evening before a busy morning; Friday, Saturday and Sunday evenings; daylight-saving change; reason text |
-| `UsageHistory` | session start and end; gaps while not running; clock moving backwards; 8-week pruning; the graphs, with gaps, midnight and no history |
+| `LimitPlanner` | learning thresholds (9/10 weekdays, 3/4 weekend days); no unplugged use → 80; light, heavy and extreme days; rounding and clamping; the For the Nerds numbers; one outlier day doesn't force 100; weekly routines starting, stopping and happening only once; six- and twelve-week simulations; running late; random histories; evening before a busy morning; Friday, Saturday and Sunday evenings; daylight-saving change; reason text |
+| `UsageHistory` | session start and end; gaps while not running; small rebounds; clock moving backwards; 8-week pruning; the graphs, with gaps, midnight and no history |
 | `LimitPolicy` | each mode; top up start, finish, cancel and unplug; quit target in each mode; saving and restoring Optimized Charging |
 | `Settings` | defaults; valid and invalid limits; corrupt and missing files; round trip |
 | `BatteryInfo` | complete, missing and malformed input |

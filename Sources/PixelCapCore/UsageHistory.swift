@@ -24,6 +24,8 @@ public struct UsageHistory: Codable, Equatable, Sendable {
     static let maxGap: TimeInterval = 12 * 3600
     /// Samples arrive every minute, so a longer gap means sleep or not running.
     static let continuousGap: TimeInterval = 5 * 60
+    /// A resting battery can read slightly higher without being charged.
+    static let rebound = 2
 
     public var version = UsageHistory.currentVersion
     public private(set) var sessions: [UnpluggedSession] = []
@@ -48,7 +50,7 @@ public struct UsageHistory: Codable, Equatable, Sendable {
 
         if var session = open {
             let gap = now.timeIntervalSince(session.end)
-            let charged = percent > session.endPercent
+            let charged = percent > session.endPercent + Self.rebound
             if onAC {
                 if gap >= 0, gap <= Self.continuousGap { session.end = now }
                 close(session)
@@ -116,7 +118,7 @@ public struct UsageCharts: Equatable, Sendable {
         for session in history.sessions {
             drops[UsageHistory.dayKey(session.start, calendar), default: 0].raise(to: session.drop)
             var time = session.start
-            while time <= session.end {
+            while time < session.end {
                 unplugged[UsageHistory.dayKey(time, calendar), default: []].insert(calendar.component(.hour, from: time))
                 guard let hour = calendar.dateInterval(of: .hour, for: time) else { break }
                 time = hour.end
