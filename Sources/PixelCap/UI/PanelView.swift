@@ -69,6 +69,7 @@ struct PanelView: View {
     @State var menuOpen: Bool
     @State var nerdsOpen: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.panelSession) private var session
     @State private var displayedGlow: Glow
     @State private var glowTarget: Pose
     @State private var glowTask: Task<Void, Never>?
@@ -115,6 +116,7 @@ struct PanelView: View {
             menuProgress = menuOpen ? 1 : 0
             menuMounted = menuOpen
             pageTrack = nil
+            session?.pageSlide = nil
             pageProgress = nerdsOpen ? 1 : 0
         }
         .onDisappear { cancelGlowTransition(resolveTo: state.pose) }
@@ -126,6 +128,7 @@ struct PanelView: View {
             nerdsOpen = false
             pageProgress = 0
             pageTrack = nil
+            session?.pageSlide = nil
             cancelGlowTransition(resolveTo: state.pose)
         }
     }
@@ -136,6 +139,7 @@ struct PanelView: View {
         closeMenuImmediately()
         if reduceMotion {
             pageTrack = nil
+            session?.pageSlide = nil
             nerdsOpen = open
             pageProgress = open ? 1 : 0
             return
@@ -144,13 +148,16 @@ struct PanelView: View {
         let target = open ? 1.0 : 0.0
         let remaining = abs(target - current)
         let duration = Motion.seconds(Motion.pageSlideMs) * remaining
-        pageTrack = Motion.Track(from: current, to: target, startedAt: .now, duration: duration, linear: true)
+        let track = Motion.Track(from: current, to: target, startedAt: .now, duration: duration, linear: true)
+        pageTrack = track
+        session?.pageSlide = (track, open)
         nerdsOpen = open
         withAnimation(Motion.linear(seconds: duration)) {
             pageProgress = CGFloat(target)
         } completion: {
             if (nerdsOpen && pageProgress == 1) || (!nerdsOpen && pageProgress == 0) {
                 pageTrack = nil
+                session?.pageSlide = nil
             }
         }
     }
@@ -431,7 +438,7 @@ private struct PageSlide<Main: View, Nerds: View>: View, Animatable {
                     .background(Theme.bg)
                     .clipped()
                     .compositingGroup()
-                    .opacity(slide.nerdsOpacity)
+                    .opacity(nerdsActive ? max(slide.nerdsOpacity, 0.002) : slide.nerdsOpacity)
                     .allowsHitTesting(nerdsActive)
             }
         }

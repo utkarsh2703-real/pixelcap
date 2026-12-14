@@ -42,6 +42,27 @@ final class PanelWindow: NSPanel {
     override var canBecomeKey: Bool { true }
     override func cancelOperation(_: Any?) { onClose() }
 
+    override func sendEvent(_ event: NSEvent) {
+        let dx = session.activePageOffsetX()
+        if dx != 0,
+           [.leftMouseDown, .leftMouseUp, .leftMouseDragged].contains(event.type),
+           let shifted = NSEvent.mouseEvent(
+               with: event.type,
+               location: NSPoint(x: event.locationInWindow.x + dx, y: event.locationInWindow.y),
+               modifierFlags: event.modifierFlags,
+               timestamp: event.timestamp,
+               windowNumber: event.windowNumber,
+               context: nil,
+               eventNumber: event.eventNumber,
+               clickCount: event.clickCount,
+               pressure: event.pressure
+           ) {
+            super.sendEvent(shifted)
+            return
+        }
+        super.sendEvent(event)
+    }
+
     func show(below anchor: NSRect, visible: NSRect, animated: Bool = PanelWindow.animates) {
         isOpen = true
         // Caught on its way out: turn it around on the same picture.
@@ -153,6 +174,8 @@ private struct HostedPanel<Content: View>: View {
     var content: Content
 
     var body: some View {
-        content.environment(\.meterPhase, session.meterPhase)
+        content
+            .environment(\.meterPhase, session.meterPhase)
+            .environment(\.panelSession, session)
     }
 }
