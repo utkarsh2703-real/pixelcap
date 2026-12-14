@@ -45,7 +45,6 @@ struct VoltReactionLayer: View, Animatable {
                 .accessibilityHidden(true)
             }
         }
-        .frame(width: 320, height: 152)
     }
 }
 
