@@ -226,6 +226,6 @@ import Testing
         #expect(model.learning.weekdays.isReady && model.learning.weekendDays.isReady && !model.learning.hasRoutine)
         #expect(model.findings.weekdays?.typicalUse == 0)
         #expect(model.lowPowerMode == ProcessInfo.processInfo.isLowPowerModeEnabled)
-        #expect(model.timeOfDay == TimeOfDay(at: .now, calendar: .current))
+        #expect(model.sceneTime == SceneTime(at: .now, calendar: .current))
     }
 }

@@ -18,7 +18,7 @@ final class AppModel: ObservableObject {
     // For the frontend; see FRONTEND_CONTRACT.md.
     @Published private(set) var findings: UsageFindings
     @Published private(set) var learning: LearningProgress
-    @Published private(set) var timeOfDay = TimeOfDay(at: .now, calendar: .autoupdatingCurrent)
+    @Published private(set) var sceneTime = SceneTime(at: .now, calendar: .autoupdatingCurrent)
     @Published private(set) var lowPowerMode = ProcessInfo.processInfo.isLowPowerModeEnabled
     @Published private(set) var events = EventQueue()
 
@@ -41,6 +41,7 @@ final class AppModel: ObservableObject {
     private var lastHealth = Date.distantPast
     private var quitting = false
     private var sceneTimer: Timer?
+    private var nextScene: Date?
     private var watch = BatteryWatch()
     /// What macOS last confirmed; the outer nil means nothing yet.
     private var confirmed: Int??
@@ -125,15 +126,17 @@ final class AppModel: ObservableObject {
     }
 
     /// Picks the backdrop for the current time and wakes up for the next change.
-    private func updateScene(now: Date = .now) {
+    private func updateScene(now: Date = .now, catchingUp: Bool = false) {
         let calendar = Calendar.autoupdatingCurrent
         let current = Daypart(at: now, calendar: calendar)
         if current != daypart { daypart = current }
-        let time = TimeOfDay(at: now, calendar: calendar)
-        if time != timeOfDay { timeOfDay = time }
+        var scene = sceneTime
+        scene.update(at: now, calendar: calendar, due: nextScene, catchingUp: catchingUp)
+        if scene != sceneTime { sceneTime = scene }
         sceneTimer?.invalidate()
-        guard let next = [Daypart.nextChange(after: now, calendar: calendar), TimeOfDay.nextChange(after: now, calendar: calendar)]
-            .compactMap({ $0 }).min() else { return }
+        nextScene = [Daypart.nextChange(after: now, calendar: calendar), TimeOfDay.nextChange(after: now, calendar: calendar)]
+            .compactMap({ $0 }).min()
+        guard let next = nextScene else { return }
         let timer = Timer(fire: next, interval: 0, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.updateScene() }
         }
@@ -242,7 +245,7 @@ final class AppModel: ObservableObject {
     /// Records the battery's state and re-checks the limit when something that
     /// matters has changed.
     func sample(recheck: Bool = false) {
-        updateScene()
+        updateScene(catchingUp: recheck)
         checkForUpdate()
         temperature = BatteryReader.temperature()
         cycles = BatteryReader.cycles()
@@ -380,6 +383,7 @@ final class AppModel: ObservableObject {
             reminders: settings.reminders == true,
             problem: problem,
             daypart: daypart,
+            sceneTime: sceneTime,
             insight: insight,
             charts: charts,
             update: updating ? .installing : update.map { .available("\($0.version)") }
