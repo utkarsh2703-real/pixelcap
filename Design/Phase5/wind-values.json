@@ -1,0 +1,79 @@
+{
+  "ticksPerSecond": 8,
+  "cloudPxPerTick": 4,
+  "cloudLoopPx": 1280,
+  "direction": "left",
+  "holding": {
+    "framesCount": 6,
+    "ticksPerFrame": 2,
+    "capeBox": [
+      15,
+      85,
+      93,
+      96
+    ]
+  },
+  "charging": {
+    "framesCount": 6,
+    "ticksPerFrame": 1,
+    "capeBox": [
+      8,
+      95,
+      84,
+      87
+    ]
+  },
+  "low": {
+    "framesCount": 6,
+    "ticksPerFrame": 3,
+    "capeBox": [
+      7,
+      97,
+      79,
+      96
+    ]
+  },
+  "hot": {
+    "framesCount": 6,
+    "ticksPerFrame": 2,
+    "capeBox": [
+      4,
+      91,
+      66,
+      75
+    ]
+  },
+  "lab": {
+    "cloudPxPerTick": 2,
+    "cape": {
+      "rect": [
+        198,
+        36,
+        77,
+        58
+      ],
+      "framesCount": 6,
+      "ticksPerFrame": 2
+    },
+    "bubbles": {
+      "rect": [
+        383,
+        1,
+        31,
+        41
+      ],
+      "framesCount": 8,
+      "ticksPerFrame": 2
+    },
+    "wave": {
+      "rect": [
+        22,
+        84,
+        70,
+        31
+      ],
+      "framesCount": 8,
+      "ticksPerFrame": 1
+    }
+  }
+}
