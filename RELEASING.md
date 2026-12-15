@@ -21,11 +21,21 @@ Every new feature or minor version (v0.12.0, v1.0.0). A patch that fixes a bug a
 
 1. **Build and test** (Antigravity): the feature, its tests, `make test` three times, `make build`, CPU and memory if anything moves.
 2. **Security audit** (Antigravity, a separate read-only task): the brief below.
-3. **Verify** (Claude): rerun the tests once, run CI on the branch, check each security finding in the code, and fix or send back anything real.
-4. **Three reports** (Claude): one file, `Reports/vX.Y.Z.md`, with the sections below. Shown to the owner before anything is merged.
-5. **Release** (Claude): only after the owner says "release it", as in `Design/Phase5/CLAUDE.md` §8.
+3. **Pull request** (Claude): open one for the branch, so CI and CodeQL run, and comment `@coderabbitai full review`. Comment `@coderabbitai review` once more after the fixes.
+4. **Verify** (Claude): rerun the tests once, check every finding from the audit, CodeRabbit and CodeQL in the code, and fix or send back anything real.
+5. **Three reports** (Claude): one file, `Reports/vX.Y.Z.md`, with the sections below. Shown to the owner before anything is merged.
+6. **Release** (Claude): only after the owner says "release it", as in `Design/Phase5/CLAUDE.md` §8.
 
 `Reports/` is not in git. The repo is public, and a security report can describe a hole before it's fixed.
+
+## Review bots
+
+Free, because the repo is public. They add to the Antigravity audit and don't replace it.
+
+- **CodeRabbit** reviews pull requests. Its comments are public. Use it on finished features, on bug fixes (once), and always for the updater or the charge limit. Not on unfinished work, or on changes to documents or artwork only.
+- **CodeQL** scans every push and pull request, and weekly. Results are in the repo's Security tab.
+- **Secret scanning** blocks pushes that contain a known kind of key.
+- Their comments are suggestions, not instructions. Claude checks each one in the code first.
 
 ## The reports
 
