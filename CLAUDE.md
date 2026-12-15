@@ -232,7 +232,7 @@ The approved look is `Design/Phase4/comparison.png`, from `Design/Concepts/day-n
 
 A status item opens a borderless window. `MenuBarExtra` isn't used because its window has rounded corners.
 
-**Motion** follows `Design/Phase1/motion-spec.md`; its numbers are in `UI/Motion.swift` and tested against `motion-values.json`. Everything takes under 350 ms, continues from what's on screen when interrupted, is instant with Reduce Motion, and stops when done. Animate shapes, not a `Canvas`: animating one made macOS set aside 50 to 90 MB for a moment. Measured 2026-12-14, after also removing the Canvas from `PixelArt`: no CPU use at rest, and a steady 32 MB, 33 at most while things move (it peaked at 94 before).
+**Motion** follows `Design/Phase1/motion-spec.md`; its numbers are in `UI/Motion.swift` and tested against `motion-values.json`. Everything takes under 350 ms, continues from what's on screen when interrupted, is instant with Reduce Motion, and stops when done. Animate shapes, not a `Canvas`: animating one made macOS set aside 50 to 90 MB for a moment. Measured 2026-12-14, after also removing the Canvas from `PixelArt`: no CPU use at rest, and a steady 32 MB, 33 at most while things move (it peaked at 94 before). With the moving scene (v0.11.0, measured 2026-12-14 in a release build): 1.6% of one core while the clouds move, under 0.01% closed or still, and memory flat at about 28 MB through 100 openings and three cloud loops.
 
 It opens out of the menu bar icon and closes back into it with a genie effect (`Genie.swift`, 260 ms open and 200 ms closed, reversible midway, skipped with Reduce Motion). macOS has no public API for the Dock's version, so ours bends a picture of the panel. That picture has an empty meter, which fills once the panel lands. Clicking the icon again, clicking elsewhere or pressing Escape closes it. The system owns the icon, so global click monitors see clicks on it and must ignore them.
 
@@ -251,6 +251,7 @@ Every control is a real `Button` with an accessibility label and a target at lea
 ### 7.2 Scene (`PanelScene.swift`, tested)
 
 - **Backdrop** (`Design/Phase4/design-spec.md`): morning, afternoon, evening or night, at the hours in §5.8. Updates at those times, on wake, when the panel opens, and when the clock or time zone changes. `SceneTime` says whether the hour was reached on time; only then, with the panel open, does the new scene fade in over 600 ms. After waking or a clock change it switches at once, as it does with Reduce Motion or Low Power Mode.
+- **Moving scene** (`UI/SceneWind.swift`, `Design/Phase5/CLAUDE.md` §3): each backdrop is three layers, sky, clouds and city. While the panel is open, landed and really visible on the main page, one 8-tick-a-second clock drifts the clouds left (2 pt a tick, a 40 s loop) and flies VOLT's cape through 6 frames. The lab on For the Nerds moves the same way while that page shows: clouds, cape, bubbles and the wave on the screen. The clock stops while closed, during the genie and page slide, and when the window is hidden, the display sleeps or the screen locks; it continues from the same tick. Reduce Motion and Low Power Mode show tick 0, which is the Phase 4 scene. Only the moving views redraw on a tick.
 - **VOLT and the glow colour**, first match wins:
 
 | Pose | When | Glow |
@@ -265,7 +266,7 @@ The status label always gives the precise state.
 ### 7.3 Lettering and art
 
 - Silkscreen (SIL OFL) at 12 and 16 pt, 14 for status. On the main panel, numbers with `%` and `°` use our own glyphs in `PixelText.swift`.
-- `Resources/Art` holds the nine shipped images: four backdrops, the lab and four poses. Originals and mockups aren't shipped.
+- `Resources/Art` holds the 61 shipped images: sky, clouds and city for each of the four times, six cape frames for each of the four poses, and the lab's 25 layers and frames. Originals, the flat scenes and mockups aren't shipped.
 - Menu bar icon: an 18 × 18 pt template image of VOLT's battery with 0–4 bars. His visor gives way to a bolt when charging and a lock when holding. Tested against `Design/Icons/menu-grids.json`.
 - App icon: VOLT's portrait, `Design/Icons/AppIcon.iconset`, packed by `Scripts/make-icons.sh`.
 
@@ -286,7 +287,7 @@ pixelcap/
 │   └── PixelCap/                # PixelCapApp, AppModel, PowerUILimiter, BatteryReader,
 │                                # Stores, Updater, Notifier, UI/
 ├── Resources/                   # Info.plist, Fonts/, Art/, OFL.txt
-├── Tests/                       # PixelCapCoreTests, PixelCapAppTests (stores, restore, updater, AppModel, events, motion, scenes, live read-only sensors, icon, screenshots)
+├── Tests/                       # PixelCapCoreTests, PixelCapAppTests (stores, restore, updater, AppModel, events, motion, scenes, wind, live read-only sensors, icon, screenshots)
 ├── Scripts/                     # make-app.sh, make-icons.sh, make-dmg.sh, make-update.sh, sign-update.swift, uninstall.sh
 └── .github/workflows/           # ci.yml, release.yml
 ```
@@ -308,6 +309,7 @@ Bundle ID `com.pixelcap.app`. Minimum macOS 26.4, where the charge limit first s
 | `BatteryInfo` | complete, missing and malformed input |
 | `StatusLabel` | all five states and their boundaries |
 | `PanelScene` | both sides of each time of day; on time, late, woken and clock-changed arrivals; time zones, clock changes, every pose |
+| Wind (app tests) | values match `wind-values.json`; offsets and frames at the loop's edges; tick 0 matches Phase 4; cape frames change only inside the cape box; the clock stops for closing, the page slide, a hidden window, Reduce Motion and Low Power Mode, and resumes from its tick; reactions and fades while moving; genie pictures at the same tick |
 | `VoltEvent` | once per real change; repeated readings; small charges while holding; low battery bouncing around 20%; order, replacement and expiry |
 | `UsageFindings` | not enough history; ranking; medians around midnight; today left out; weeks, gaps and first weekday; heavy periods agree with the planner; clock changes |
 | `LearningProgress` | matches the planner day by day; milestones |
@@ -344,7 +346,7 @@ macOS may occasionally charge to 100% to recalibrate, and may drain down to a ne
 
 **Status 2026-12-14:** the code for M1 to M6 is written, builds, and passes its unit tests. CI is green on GitHub. v0.10.1 is released. Still open: the manual checklist (§9.2), and the v1.0.0 release.
 
-**Redesign, agreed 2026-12-14:** (1) interface motion, released in v0.7.0, (2) findings and learning pages, released in v0.8.0, (3) VOLT's reactions, released in v0.9.0, (4) four times of day, released in v0.10.0 with new icons. ChatGPT designs, Antigravity builds `UI/` on its own branch, Claude does the backend, review, merging and releases. Security fixes and the 20% alert were released in v0.10.1. Next: (5) moving clouds, VOLT's flying cape and a living lab (v0.11.0, art finished and checked, next is the build in §6 of the plan). The full plan, with the ChatGPT and Antigravity prompts, is `Design/Phase5/CLAUDE.md`. Each phase is tested as a whole before release. Approved designs: `Design/Phase1/motion-spec.md`, `Design/Phase2/design-spec.md` with `copy.md`, `Design/Phase3/design-spec.md` and `Design/Phase4/design-spec.md`. The repo is public, so designs, tests and screenshots must use made-up usage, never the owner's history.
+**Redesign, agreed 2026-12-14:** (1) interface motion, released in v0.7.0, (2) findings and learning pages, released in v0.8.0, (3) VOLT's reactions, released in v0.9.0, (4) four times of day, released in v0.10.0 with new icons. ChatGPT designs, Antigravity builds `UI/` on its own branch, Claude does the backend, review, merging and releases. Security fixes and the 20% alert were released in v0.10.1. (5) Moving clouds, VOLT's flying cape and a living lab, released in v0.11.0. The full plan, with the ChatGPT and Antigravity prompts, is `Design/Phase5/CLAUDE.md`. Each phase is tested as a whole before release. Approved designs: `Design/Phase1/motion-spec.md`, `Design/Phase2/design-spec.md` with `copy.md`, `Design/Phase3/design-spec.md` and `Design/Phase4/design-spec.md`. The repo is public, so designs, tests and screenshots must use made-up usage, never the owner's history.
 
 | M | Deliverable | Done when |
 |---|---|---|
