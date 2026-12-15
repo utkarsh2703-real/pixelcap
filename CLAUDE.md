@@ -276,7 +276,7 @@ The status label always gives the precise state.
 
 ```
 pixelcap/
-├── CLAUDE.md  FRONTEND_CONTRACT.md  README.md  LICENSE (MIT)  Makefile  Package.swift
+├── CLAUDE.md  FRONTEND_CONTRACT.md  RELEASING.md  README.md  LICENSE (MIT)  Makefile  Package.swift
 ├── .claude/skills/              # Ponytail (MIT, unmodified), and how to use Graphify here
 ├── Design/                      # approved concepts and original artwork
 ├── Sources/
@@ -338,6 +338,7 @@ macOS may occasionally charge to 100% to recalibrate, and may drain down to a ne
 - **Repo:** GitHub repo `pixelcap`, public since 2026-12-13 so the app can fetch updates.
 - **`ci.yml`** (push and PR, `macos-15` or newer): `make test`, `make build`. Never touches the runner's charge settings.
 - **`release.yml`** (tag `v*`): build, ad-hoc sign, make the `.dmg` with `hdiutil`, zip and sign the update, attach them all to the GitHub Release. Needs the `PIXELCAP_UPDATE_KEY` secret.
+- **Release gate:** every feature release passes `RELEASING.md` first: Antigravity builds, tests and audits security; Claude verifies and writes the testing, security and product quality reports; the owner then says "release it".
 - There is no paid Apple Developer account, so the app isn't notarized. The README explains approving it the first time in System Settings › Privacy & Security.
 
 ---
@@ -346,7 +347,7 @@ macOS may occasionally charge to 100% to recalibrate, and may drain down to a ne
 
 **Status 2026-12-14:** the code for M1 to M6 is written, builds, and passes its unit tests. CI is green on GitHub. v0.11.0 is released. Still open: the manual checklist (§9.2), and the v1.0.0 release.
 
-**Redesign, agreed 2026-12-14:** (1) interface motion, released in v0.7.0, (2) findings and learning pages, released in v0.8.0, (3) VOLT's reactions, released in v0.9.0, (4) four times of day, released in v0.10.0 with new icons. ChatGPT designs, Antigravity builds `UI/` on its own branch, Claude does the backend, review, merging and releases. Security fixes and the 20% alert were released in v0.10.1. (5) Moving clouds, VOLT's flying cape and a living lab, released in v0.11.0. The full plan, with the ChatGPT and Antigravity prompts, is `Design/Phase5/CLAUDE.md`. Each phase is tested as a whole before release. Approved designs: `Design/Phase1/motion-spec.md`, `Design/Phase2/design-spec.md` with `copy.md`, `Design/Phase3/design-spec.md` and `Design/Phase4/design-spec.md`. The repo is public, so designs, tests and screenshots must use made-up usage, never the owner's history.
+**Redesign, agreed 2026-12-14:** (1) interface motion, released in v0.7.0, (2) findings and learning pages, released in v0.8.0, (3) VOLT's reactions, released in v0.9.0, (4) four times of day, released in v0.10.0 with new icons. ChatGPT designs, Antigravity builds `UI/` on its own branch, Claude does the backend, review, merging and releases. From 2026-12-14 Antigravity also runs the tests and the security audit, and Claude verifies them (`RELEASING.md`). Security fixes and the 20% alert were released in v0.10.1. (5) Moving clouds, VOLT's flying cape and a living lab, released in v0.11.0. The full plan, with the ChatGPT and Antigravity prompts, is `Design/Phase5/CLAUDE.md`. Each phase is tested as a whole before release. Approved designs: `Design/Phase1/motion-spec.md`, `Design/Phase2/design-spec.md` with `copy.md`, `Design/Phase3/design-spec.md` and `Design/Phase4/design-spec.md`. The repo is public, so designs, tests and screenshots must use made-up usage, never the owner's history.
 
 | M | Deliverable | Done when |
 |---|---|---|
