@@ -9,7 +9,7 @@ A pixel-art menu bar app that looks after your MacBook's battery. It keeps the c
 
 Turn on **REMINDERS** in the **···** menu and PixelCap tells you to plug in when a heavy stretch is coming and your battery won't cover it, when the battery drops to 20%, and when a top up is done.
 
-The panel stars VOLT, who reacts to your battery on a rooftop that changes from morning to afternoon, evening and night with your clock.
+The panel stars VOLT, who reacts to your battery on a rooftop that changes from morning to afternoon, evening and night with your clock. While the panel is open, clouds drift by and VOLT's cape flies in the wind.
 
 Curious how AUTO decides? Open the **···** menu and choose **FOR THE NERDS** to see what it has recorded and the sums behind its pick, with graphs of your last four weeks.
 
