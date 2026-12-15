@@ -289,10 +289,13 @@ final class PanelSession: ObservableObject {
 
     @Published private(set) var meterPhase: MeterPhase = .settled
     @Published private(set) var isLanded = false
+    @Published private(set) var isWindowVisible = false
     weak var window: PanelWindow?
+    weak var windClock: WindClock?
     var pageSlide: (track: Motion.Track, enteringNerds: Bool)?
 
     func prepareForOpeningCapture() {
+        windClock?.stop()
         isLanded = false
         meterPhase = .capturingOpen
     }
@@ -311,7 +314,14 @@ final class PanelSession: ObservableObject {
     }
 
     func markClosed() {
+        windClock?.stop()
         isLanded = false
+        isWindowVisible = false
+    }
+
+    func setWindowVisible(_ visible: Bool) {
+        if !visible { windClock?.stop() }
+        if isWindowVisible != visible { isWindowVisible = visible }
     }
 
     /// Visual X offset of the currently active page during a 02 slide, or 0 at rest.
@@ -336,6 +346,10 @@ private struct PanelLandedKey: EnvironmentKey {
     static let defaultValue = false
 }
 
+private struct PanelWindowVisibleKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
 extension EnvironmentValues {
     var meterPhase: PanelSession.MeterPhase {
         get { self[MeterPhaseKey.self] }
@@ -350,5 +364,10 @@ extension EnvironmentValues {
     var panelLanded: Bool {
         get { self[PanelLandedKey.self] }
         set { self[PanelLandedKey.self] = newValue }
+    }
+
+    var panelWindowVisible: Bool {
+        get { self[PanelWindowVisibleKey.self] }
+        set { self[PanelWindowVisibleKey.self] = newValue }
     }
 }

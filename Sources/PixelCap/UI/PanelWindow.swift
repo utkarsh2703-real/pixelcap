@@ -14,6 +14,7 @@ final class PanelWindow: NSPanel {
     private var anchor = NSRect.zero
     private(set) var genie: GenieWindow?
     private var reduceMotionObserver: NSObjectProtocol?
+    private var occlusionObserver: NSObjectProtocol?
 
     nonisolated static var animates: Bool { !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 
@@ -37,6 +38,28 @@ final class PanelWindow: NSPanel {
                 self.resolveActiveGenie()
             }
         }
+        occlusionObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.didChangeOcclusionStateNotification, object: self, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.syncWindowVisibility(fromOcclusion: true)
+            }
+        }
+    }
+
+    deinit {
+        if let reduceMotionObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(reduceMotionObserver)
+        }
+        if let occlusionObserver {
+            NotificationCenter.default.removeObserver(occlusionObserver)
+        }
+    }
+
+    func syncWindowVisibility(fromOcclusion: Bool = false) {
+        // Under swift test, NSApp.run() is inactive so WindowServer never pumps occlusionState events.
+        let reallyVisible = (fromOcclusion || NSApp.isRunning) ? occlusionState.contains(.visible) : isVisible
+        session.setWindowVisible(isOpen && reallyVisible)
     }
 
     override var canBecomeKey: Bool { true }
@@ -74,6 +97,7 @@ final class PanelWindow: NSPanel {
             cancelGenie()
             session.setSettled()
             makeKeyAndOrderFront(nil)
+            syncWindowVisibility()
             session.markLanded()
             return
         }
@@ -87,6 +111,7 @@ final class PanelWindow: NSPanel {
         }
         session.setSettled()
         makeKeyAndOrderFront(nil)
+        syncWindowVisibility()
         session.markLanded()
     }
 
@@ -123,10 +148,12 @@ final class PanelWindow: NSPanel {
             self.genie = nil
             if self.isOpen {
                 self.makeKeyAndOrderFront(nil)
+                self.syncWindowVisibility()
                 // One turn later, so the panel is drawn before its picture goes.
                 DispatchQueue.main.async { [weak self] in
                     finished.orderOut(nil)
                     guard let self, self.isOpen else { return }
+                    self.syncWindowVisibility()
                     if emptyMeter {
                         self.session.startOpeningFill()
                     } else {
@@ -159,6 +186,7 @@ final class PanelWindow: NSPanel {
         session.setSettled()
         if isOpen {
             makeKeyAndOrderFront(nil)
+            syncWindowVisibility()
             session.markLanded()
         } else {
             session.markClosed()
@@ -185,6 +213,7 @@ private struct HostedPanel<Content: View>: View {
             .environment(\.meterPhase, session.meterPhase)
             .environment(\.panelSession, session)
             .environment(\.panelLanded, session.isLanded)
+            .environment(\.panelWindowVisible, session.isWindowVisible)
             .transaction {
                 // The opening picture must show where things are, not where they were.
                 guard session.meterPhase == .capturingOpen else { return }
