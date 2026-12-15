@@ -40,7 +40,10 @@ import Testing
             let time = try #require(expectedByName[name])
             #expect(TimeOfDay.allCases[index] == time)
             #expect(time.rawValue == startHour, "\(name) startHour")
-            #expect("\(Art.name(time)).png" == filename, "\(name) filename")
+            #expect(filename == "scene-\(name).png", "\(name) filename")
+            #expect(Art.skyName(time) == "sky-\(name)")
+            #expect(Art.cloudsName(time) == "clouds-\(name)")
+            #expect(Art.cityName(time) == "city-\(name)")
         }
 
         let transition = try #require(root["transition"] as? [String: Any])
@@ -63,27 +66,46 @@ import Testing
 
     @Test @MainActor func shippedArtMatchesDesignByteForByteIs640x320AndOpaque() throws {
         let artDir = Self.resources.appending(path: "Art")
-        let designArtDir = Self.repoRoot.appending(path: "Design/Phase4/art")
+        let designArtDir = Self.repoRoot.appending(path: "Design/Phase5/art")
         Art.folder = artDir
 
-        #expect(Art.names.count == 9)
+        #expect(Art.names.count == 61)
         #expect(!Art.names.contains("scene-day"))
         #expect(!FileManager.default.fileExists(atPath: artDir.appending(path: "scene-day.png").path))
 
         for time in TimeOfDay.allCases {
-            let name = Art.name(time)
-            #expect(Art.names.contains(name))
-            let shippedURL = artDir.appending(path: "\(name).png")
-            let designURL = designArtDir.appending(path: "\(name).png")
-            let shippedData = try Data(contentsOf: shippedURL)
-            let designData = try Data(contentsOf: designURL)
-            #expect(shippedData == designData, "\(name).png must be byte-identical to Design/Phase4/art")
+            let skyName = Art.skyName(time)
+            let cloudsName = Art.cloudsName(time)
+            let cityName = Art.cityName(time)
+            #expect(Art.names.contains(skyName))
+            #expect(Art.names.contains(cloudsName))
+            #expect(Art.names.contains(cityName))
 
-            let image = try #require(Art.image(name), "failed to load \(name)")
-            let rep = try #require(image.representations.first)
-            #expect(rep.pixelsWide == 640, "\(name) width")
-            #expect(rep.pixelsHigh == 320, "\(name) height")
-            #expect(!rep.hasAlpha, "\(name) must be opaque")
+            for (name, w, h, opaqueOnly) in [(skyName, 640, 320, true), (cloudsName, 1280, 320, false), (cityName, 640, 320, false)] {
+                let shippedData = try Data(contentsOf: artDir.appending(path: "\(name).png"))
+                let designData = try Data(contentsOf: designArtDir.appending(path: "\(name).png"))
+                #expect(shippedData == designData, "\(name).png must be byte-identical to Design/Phase5/art")
+
+                let image = try #require(Art.image(name), "failed to load \(name)")
+                let rep = try #require(image.representations.first)
+                #expect(rep.pixelsWide == w, "\(name) width")
+                #expect(rep.pixelsHigh == h, "\(name) height")
+                if opaqueOnly {
+                    let bmp = try #require(rep as? NSBitmapImageRep)
+                    let ptr = try #require(bmp.bitmapData)
+                    if bmp.samplesPerPixel >= 4 {
+                        var minAlpha: UInt8 = 255
+                        for y in 0..<bmp.pixelsHigh {
+                            for x in 0..<bmp.pixelsWide {
+                                minAlpha = min(minAlpha, ptr[y * bmp.bytesPerRow + x * bmp.samplesPerPixel + 3])
+                            }
+                        }
+                        #expect(minAlpha == 255, "\(name) must be opaque")
+                    }
+                } else {
+                    #expect(rep.hasAlpha, "\(name) alpha")
+                }
+            }
         }
     }
 
@@ -236,8 +258,9 @@ extension AppTests {
             .appending(path: "Resources")
     }
 
-    private static let leftSkyRect = CGRect(x: 12, y: 48, width: 28, height: 10)
-    private static let rightSkyRect = CGRect(x: 280, y: 48, width: 28, height: 10)
+    // Cloud-free sky bands (image rows 20..26) so Phase 4 fade checks stay exact while clouds drift.
+    private static let leftSkyRect = CGRect(x: 12, y: 50, width: 28, height: 3)
+    private static let rightSkyRect = CGRect(x: 280, y: 50, width: 28, height: 3)
 
     private final class SceneHarness: ObservableObject {
         @Published var state: PanelState

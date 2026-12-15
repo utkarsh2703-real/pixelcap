@@ -262,12 +262,50 @@ import Testing
 
     @Test @MainActor func artworkLoads() throws {
         Art.folder = resources.appending(path: "Art")
-        #expect(Art.names.count == 9)
+        #expect(Art.names.count == 61)
         for name in Art.names {
             let image = try #require(Art.image(name), "missing \(name)")
             let pixels = try #require(image.representations.first)
-            #expect(pixels.pixelsWide == (name.hasPrefix("volt") ? 298 : 640))
-            #expect(pixels.hasAlpha == name.hasPrefix("volt"))
+            let expected: (w: Int, h: Int, opaqueOnly: Bool)
+            if name.hasPrefix("sky-") {
+                expected = (640, 320, true)
+            } else if name.hasPrefix("clouds-") {
+                expected = (1280, 320, false)
+            } else if name.hasPrefix("city-") {
+                expected = (640, 320, false)
+            } else if name.hasPrefix("volt-") {
+                expected = (298, 298, false)
+            } else if name == Art.labSky {
+                expected = (640, 156, true)
+            } else if name == Art.labClouds {
+                expected = (1280, 156, false)
+            } else if name == Art.labFront {
+                expected = (640, 156, false)
+            } else if name.hasPrefix("lab-cape-") {
+                expected = (77, 58, false)
+            } else if name.hasPrefix("lab-bubbles-") {
+                expected = (31, 41, false)
+            } else if name.hasPrefix("lab-wave-") {
+                expected = (70, 31, false)
+            } else {
+                Issue.record("Unexpected art asset \(name)")
+                continue
+            }
+            #expect(pixels.pixelsWide == expected.w, "\(name) width")
+            #expect(pixels.pixelsHigh == expected.h, "\(name) height")
+            if expected.opaqueOnly {
+                let bmp = try #require(pixels as? NSBitmapImageRep)
+                let ptr = try #require(bmp.bitmapData)
+                if bmp.samplesPerPixel >= 4 {
+                    for y in 0..<bmp.pixelsHigh {
+                        for x in 0..<bmp.pixelsWide {
+                            #expect(ptr[y * bmp.bytesPerRow + x * bmp.samplesPerPixel + 3] == 255, "\(name) must be opaque")
+                        }
+                    }
+                }
+            } else {
+                #expect(pixels.hasAlpha, "\(name) should have alpha")
+            }
         }
     }
 
@@ -791,6 +829,60 @@ import Testing
                 scale: 2
             )
         }
+
+        // Phase 5: each sky at ticks 0, 80, 160, 240, 319; all 6 cape frames per pose; lab ticks 0..15 + lab cloud ticks.
+        let cloudTicks = [0, 80, 160, 240, 319]
+        for t in phase4Times {
+            try write(
+                VStack(spacing: 0) {
+                    ForEach(cloudTicks, id: \.self) { tick in
+                        SceneBackdrop(time: t.time, fixedWindTick: tick)
+                    }
+                },
+                to: folder.appending(path: "phase5-clouds-\(t.name).png"),
+                scale: 2
+            )
+        }
+
+        let capePairs: [(name: String, pose: Pose, time: TimeOfDay)] = [
+            ("holding", .holding, .morning),
+            ("charging", .charging, .afternoon),
+            ("low", .low, .evening),
+            ("hot", .hot, .night),
+        ]
+        for pair in capePairs {
+            let tpf = SceneWind.capeSpec(for: pair.pose).ticksPerFrame
+            try write(
+                HStack(spacing: 0) {
+                    ForEach(0..<SceneWind.capeFramesCount, id: \.self) { frame in
+                        SceneView(sceneTime: SceneTime(pair.time), pose: pair.pose, fixedWindTick: frame * tpf)
+                    }
+                },
+                to: folder.appending(path: "phase5-cape-\(pair.name).png"),
+                scale: 2
+            )
+        }
+
+        try write(
+            VStack(spacing: 0) {
+                ForEach(0..<16, id: \.self) { tick in
+                    LabSceneView(fixedTick: tick)
+                }
+            },
+            to: folder.appending(path: "phase5-lab-ticks-0-15.png"),
+            scale: 2
+        )
+
+        let labCloudTicks = [0, 85, 170, 255, 320, 400, 555]
+        try write(
+            VStack(spacing: 0) {
+                ForEach(labCloudTicks, id: \.self) { tick in
+                    LabSceneView(fixedTick: tick)
+                }
+            },
+            to: folder.appending(path: "phase5-clouds-lab.png"),
+            scale: 2
+        )
     }
 
     @MainActor private func write(_ view: some View, to url: URL, scale: CGFloat) throws {
