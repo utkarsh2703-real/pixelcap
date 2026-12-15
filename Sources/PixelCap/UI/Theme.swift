@@ -64,23 +64,40 @@ extension Color {
     }
 }
 
-/// The scenes and VOLT's poses, shipped in the app's Resources/Art folder.
+/// The scenes, VOLT's poses and the lab layers, shipped in the app's Resources/Art folder.
 @MainActor
 enum Art {
     static var folder = Bundle.main.resourceURL?.appending(path: "Art")
-    static let lab = "scene-lab"
-    static let names = TimeOfDay.allCases.map(name) + [lab] + Pose.allCases.map(name)
+    static let labSky = "lab-sky"
+    static let labClouds = "lab-clouds"
+    static let labFront = "lab-front"
+    static let names: [String] =
+        TimeOfDay.allCases.flatMap { [skyName($0), cloudsName($0), cityName($0)] }
+        + Pose.allCases.flatMap { pose in (0..<SceneWind.capeFramesCount).map { name(pose, frame: $0) } }
+        + [labSky, labClouds, labFront]
+        + (0..<SceneWind.labCape.framesCount).map(labCapeName)
+        + (0..<SceneWind.labBubbles.framesCount).map(labBubblesName)
+        + (0..<SceneWind.labWave.framesCount).map(labWaveName)
     private static var cache: [String: NSImage] = [:]
 
-    nonisolated static func name(_ time: TimeOfDay) -> String {
+    nonisolated static func skyName(_ time: TimeOfDay) -> String { "sky-\(timeSlug(time))" }
+    nonisolated static func cloudsName(_ time: TimeOfDay) -> String { "clouds-\(timeSlug(time))" }
+    nonisolated static func cityName(_ time: TimeOfDay) -> String { "city-\(timeSlug(time))" }
+    nonisolated static func name(_ pose: Pose, frame: Int = 0) -> String {
+        frame == 0 ? "volt-\(pose.rawValue)" : "volt-\(pose.rawValue)-\(frame)"
+    }
+    nonisolated static func labCapeName(_ frame: Int) -> String { "lab-cape-\(frame)" }
+    nonisolated static func labBubblesName(_ frame: Int) -> String { "lab-bubbles-\(frame)" }
+    nonisolated static func labWaveName(_ frame: Int) -> String { "lab-wave-\(frame)" }
+
+    private nonisolated static func timeSlug(_ time: TimeOfDay) -> String {
         switch time {
-        case .morning: "scene-morning"
-        case .afternoon: "scene-afternoon"
-        case .evening: "scene-evening"
-        case .night: "scene-night"
+        case .morning: "morning"
+        case .afternoon: "afternoon"
+        case .evening: "evening"
+        case .night: "night"
         }
     }
-    nonisolated static func name(_ pose: Pose) -> String { "volt-\(pose.rawValue)" }
 
     static func image(_ name: String) -> NSImage? {
         if let cached = cache[name] { return cached }

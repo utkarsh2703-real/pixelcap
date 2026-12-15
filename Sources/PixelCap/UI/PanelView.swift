@@ -84,6 +84,8 @@ struct PanelView: View {
     var bannerOverride: (milestone: LearningMilestone, progress: CGFloat)? = nil
     var reactionOverride: ReactionSnapshot? = nil
     var reduceMotionOverride: Bool? = nil
+    var fixedWindTick: Int? = nil
+    var windowVisibleOverride: Bool? = nil
     var bannerHoldMs: Int = Motion.bannerHoldMs
     var landingDelayMs: Int = VoltReaction.landingDelayMs
     var onReactionChange: ((VoltReaction?) -> Void)? = nil
@@ -92,9 +94,11 @@ struct PanelView: View {
     var onSceneFadeChange: ((Bool) -> Void)? = nil
     @State var menuOpen: Bool
     @State var nerdsOpen: Bool
+    @StateObject private var wind: WindClock
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.panelSession) private var session
     @Environment(\.panelLanded) private var panelLanded
+    @Environment(\.panelWindowVisible) private var windowVisible
     @Environment(\.meterPhase) private var meterPhase
     @State private var displayedGlow: Glow
     @State private var glowTarget: Pose
@@ -129,6 +133,9 @@ struct PanelView: View {
         bannerOverride: (milestone: LearningMilestone, progress: CGFloat)? = nil,
         reactionOverride: ReactionSnapshot? = nil,
         reduceMotionOverride: Bool? = nil,
+        fixedWindTick: Int? = nil,
+        windowVisibleOverride: Bool? = nil,
+        windClock: WindClock? = nil,
         bannerHoldMs: Int = Motion.bannerHoldMs,
         landingDelayMs: Int = VoltReaction.landingDelayMs,
         onReactionChange: ((VoltReaction?) -> Void)? = nil,
@@ -145,6 +152,8 @@ struct PanelView: View {
         self.bannerOverride = bannerOverride
         self.reactionOverride = reactionOverride
         self.reduceMotionOverride = reduceMotionOverride
+        self.fixedWindTick = fixedWindTick
+        self.windowVisibleOverride = windowVisibleOverride
         self.bannerHoldMs = bannerHoldMs
         self.landingDelayMs = landingDelayMs
         self.onReactionChange = onReactionChange
@@ -153,6 +162,7 @@ struct PanelView: View {
         self.onSceneFadeChange = onSceneFadeChange
         _menuOpen = State(initialValue: menuOpen)
         _nerdsOpen = State(initialValue: nerdsOpen)
+        _wind = StateObject(wrappedValue: windClock ?? WindClock())
         _displayedGlow = State(initialValue: Glow(state.pose))
         _glowTarget = State(initialValue: state.pose)
         _menuMounted = State(initialValue: menuOpen || menuRevealOverride != nil)
@@ -167,6 +177,25 @@ struct PanelView: View {
     private var effectiveReduceMotion: Bool { reduceMotionOverride ?? reduceMotion }
     private var motionSuppressed: Bool { effectiveReduceMotion || state.lowPowerMode }
 
+    private func windCondition(windowVisible overrideVisible: Bool? = nil) -> SceneWind.Condition {
+        let activePageProgress = pageSlideOverride ?? pageProgress
+        let isSliding = pageTrack != nil || (activePageProgress > 0 && activePageProgress < 1)
+        let open = session?.window?.isOpen ?? panelLanded
+        let visible = overrideVisible ?? windowVisibleOverride ?? windowVisible
+        let page = SceneWind.activePage(
+            panelOpen: open,
+            panelLanded: panelLanded,
+            capturingOpen: meterPhase == .capturingOpen,
+            windowVisible: visible,
+            reduceMotion: effectiveReduceMotion,
+            lowPowerMode: state.lowPowerMode,
+            nerdsOpen: nerdsOpen,
+            isPageSliding: isSliding,
+            hasNerds: state.insight != nil
+        )
+        return SceneWind.Condition(activePage: page, suppressed: motionSuppressed)
+    }
+
     private var displayedReaction: ActiveReaction? {
         guard reactionOverride == nil,
               panelLanded,
@@ -179,8 +208,116 @@ struct PanelView: View {
     }
 
     var body: some View {
+        SceneWind.recordEval("panel")
+        let currentWind = windCondition()
+        return panelWithEventHandlers
+            .onAppear {
+                session?.windClock = wind
+                handleLandingChange(panelLanded)
+                wind.update(currentWind)
+            }
+            .onChange(of: currentWind) { _, updated in
+                wind.update(updated)
+            }
+            .onChange(of: state.lowPowerMode) { _, lowPower in
+                handleMotionSuppressionChange(lowPower || effectiveReduceMotion)
+            }
+            .onChange(of: effectiveReduceMotion) { _, reduced in
+                handleMotionSuppressionChange(reduced || state.lowPowerMode)
+                guard reduced else { return }
+                cancelGlowTransition(resolveTo: state.pose)
+                menuTrack = nil
+                menuProgress = menuOpen ? 1 : 0
+                menuMounted = menuOpen
+                pageTrack = nil
+                session?.pageSlide = nil
+                pageProgress = nerdsOpen ? 1 : 0
+            }
+            .onDisappear {
+                wind.stop()
+                cancelOpeningGate()
+                cancelGlowTransition(resolveTo: state.pose)
+                interruptPlayback()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSWindow.didChangeOcclusionStateNotification)) { note in
+                guard let window = session?.window, note.object as AnyObject? === window else { return }
+                let visible = windowVisibleOverride ?? (window.isOpen && window.occlusionState.contains(.visible))
+                wind.update(windCondition(windowVisible: visible))
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { note in
+                guard session?.window == nil || note.object as AnyObject? === session?.window else { return }
+                closeMenuImmediately()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: PanelWindow.didHide)) { note in
+                guard session?.window == nil || note.object as AnyObject? === session?.window else { return }
+                wind.stop()
+                cancelOpeningGate()
+                closeMenuImmediately()
+                interruptPlayback()
+                findingsProgressPlayed = false
+                nerdsOpen = false
+                pageProgress = 0
+                pageTrack = nil
+                session?.pageSlide = nil
+                cancelGlowTransition(resolveTo: state.pose)
+            }
+    }
+
+    private var panelWithEventHandlers: some View {
+        pageContent
+            .frame(width: 320, height: 516)
+            .background(Theme.bg)
+            .onChange(of: state.pose) { _, newPose in
+                transitionGlow(to: newPose)
+                apply(reactionQueue.poseChanged(to: newPose))
+            }
+            .onChange(of: panelLanded) { _, landed in
+                handleLandingChange(landed)
+            }
+            // Tasks see the panel as it was when they began, so what follows them runs from here.
+            .onChange(of: openingGateReady) { _, ready in
+                if ready { consumeEvents() }
+            }
+            .onChange(of: bannersFinished) { _, _ in
+                apply(reactionQueue.bannerFinished(eligible: canConsumeEvents))
+                consumeEvents()
+            }
+            .onChange(of: events) { _, newEvents in
+                guard !newEvents.isEmpty else { return }
+                consumeEvents()
+            }
+            .onChange(of: state.problem) { _, problem in
+                if problem != nil {
+                    interruptPlayback()
+                } else {
+                    consumeEvents()
+                }
+            }
+            .onChange(of: menuOpen) { _, open in
+                if open {
+                    interruptPlayback()
+                } else if !menuMounted {
+                    consumeEvents()
+                }
+            }
+            .onChange(of: menuMounted) { _, mounted in
+                if !mounted { consumeEvents() }
+            }
+            .onChange(of: nerdsOpen) { _, open in
+                if open {
+                    interruptPlayback()
+                } else if pageProgress == 0 && pageTrack == nil {
+                    consumeEvents()
+                }
+            }
+            .onChange(of: pageProgress) { _, progress in
+                if progress == 0 && !nerdsOpen && pageTrack == nil { consumeEvents() }
+            }
+    }
+
+    private var pageContent: some View {
         let activePageProgress = pageSlideOverride ?? pageProgress
-        PageSlide(progress: activePageProgress, nerdsActive: nerdsOpen, hasNerds: state.insight != nil) {
+        return PageSlide(progress: activePageProgress, nerdsActive: nerdsOpen, hasNerds: state.insight != nil) {
             main
         } nerds: {
             if let insight = state.insight {
@@ -193,94 +330,13 @@ struct PanelView: View {
                     calendar: state.findingsCalendar ?? .current,
                     lowPowerMode: state.lowPowerMode,
                     shouldAnimateProgress: !findingsProgressPlayed,
-                    onProgressStarted: { findingsProgressPlayed = true }
+                    onProgressStarted: { findingsProgressPlayed = true },
+                    windClock: wind.lab,
+                    windSuppressed: motionSuppressed,
+                    fixedWindTick: fixedWindTick
                 ) { setNerdsOpen(false) }
                 .id(nerdsEntryID)
             }
-        }
-        .frame(width: 320, height: 516)
-        .background(Theme.bg)
-        .onAppear { handleLandingChange(panelLanded) }
-        .onChange(of: state.pose) { _, newPose in
-            transitionGlow(to: newPose)
-            apply(reactionQueue.poseChanged(to: newPose))
-        }
-        .onChange(of: panelLanded) { _, landed in
-            handleLandingChange(landed)
-        }
-        // Tasks see the panel as it was when they began, so what follows them runs from here.
-        .onChange(of: openingGateReady) { _, ready in
-            if ready { consumeEvents() }
-        }
-        .onChange(of: bannersFinished) { _, _ in
-            apply(reactionQueue.bannerFinished(eligible: canConsumeEvents))
-            consumeEvents()
-        }
-        .onChange(of: events) { _, newEvents in
-            guard !newEvents.isEmpty else { return }
-            consumeEvents()
-        }
-        .onChange(of: state.problem) { _, problem in
-            if problem != nil {
-                interruptPlayback()
-            } else {
-                consumeEvents()
-            }
-        }
-        .onChange(of: menuOpen) { _, open in
-            if open {
-                interruptPlayback()
-            } else if !menuMounted {
-                consumeEvents()
-            }
-        }
-        .onChange(of: menuMounted) { _, mounted in
-            if !mounted { consumeEvents() }
-        }
-        .onChange(of: nerdsOpen) { _, open in
-            if open {
-                interruptPlayback()
-            } else if pageProgress == 0 && pageTrack == nil {
-                consumeEvents()
-            }
-        }
-        .onChange(of: pageProgress) { _, progress in
-            if progress == 0 && !nerdsOpen && pageTrack == nil { consumeEvents() }
-        }
-        .onChange(of: state.lowPowerMode) { _, lowPower in
-            handleMotionSuppressionChange(lowPower || effectiveReduceMotion)
-        }
-        .onChange(of: effectiveReduceMotion) { _, reduced in
-            handleMotionSuppressionChange(reduced || state.lowPowerMode)
-            guard reduced else { return }
-            cancelGlowTransition(resolveTo: state.pose)
-            menuTrack = nil
-            menuProgress = menuOpen ? 1 : 0
-            menuMounted = menuOpen
-            pageTrack = nil
-            session?.pageSlide = nil
-            pageProgress = nerdsOpen ? 1 : 0
-        }
-        .onDisappear {
-            cancelOpeningGate()
-            cancelGlowTransition(resolveTo: state.pose)
-            interruptPlayback()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { note in
-            guard session?.window == nil || note.object as AnyObject? === session?.window else { return }
-            closeMenuImmediately()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: PanelWindow.didHide)) { note in
-            guard session?.window == nil || note.object as AnyObject? === session?.window else { return }
-            cancelOpeningGate()
-            closeMenuImmediately()
-            interruptPlayback()
-            findingsProgressPlayed = false
-            nerdsOpen = false
-            pageProgress = 0
-            pageTrack = nil
-            session?.pageSlide = nil
-            cancelGlowTransition(resolveTo: state.pose)
         }
     }
 
@@ -507,6 +563,7 @@ struct PanelView: View {
         let remaining = abs(target - current)
         let duration = Motion.seconds(Motion.pageSlideMs) * remaining
         let track = Motion.Track(from: current, to: target, startedAt: .now, duration: duration, linear: true)
+        wind.stop()
         pageTrack = track
         session?.pageSlide = (track, open)
         nerdsOpen = open
@@ -595,6 +652,9 @@ struct PanelView: View {
                 reduceMotionOverride: reduceMotionOverride,
                 reaction: displayedReaction,
                 reactionOverride: reactionOverride,
+                windClock: wind.rooftop,
+                windSuppressed: motionSuppressed,
+                fixedWindTick: fixedWindTick,
                 onReactionComplete: { finishReaction(id: $0) },
                 onFadeChange: onSceneFadeChange
             )
