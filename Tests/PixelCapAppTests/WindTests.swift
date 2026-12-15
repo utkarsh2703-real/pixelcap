@@ -652,7 +652,8 @@ extension AppTests {
         // 5. Closing stops the clock; reopening continues from the old tick (not 0).
         let tickBeforeClose = harness.clock.rooftop.tick
         panel.hide(animated: false)
-        #expect(!harness.clock.isRunning)
+        let runningAfterClose = harness.clock.isRunning
+        #expect(!runningAfterClose, "closing must stop the clock")
         try await Task.sleep(for: .milliseconds(350))
         #expect(harness.clock.rooftop.tick == tickBeforeClose, "tick must not advance while panel is closed")
 
