@@ -92,5 +92,5 @@ There is no confidence score. Don't show one.
 
 ## Motion
 
-- Nothing animates or wakes the app while the panel is closed, and nothing loops while it's idle.
+- Nothing animates or wakes the app while the panel is closed. Only the rooftop or the lab loops, and only while its page is visible.
 - Respect Reduce Motion. When `lowPowerMode` is on, skip decoration such as VOLT's reactions and scenery; keep feedback for the owner's own clicks.
