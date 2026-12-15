@@ -21,7 +21,7 @@ Every new feature or minor version (v0.12.0, v1.0.0). A patch that fixes a bug a
 
 1. **Build and test** (Antigravity): the feature, its tests, `make test` three times, `make build`, CPU and memory if anything moves.
 2. **Security audit** (Antigravity, a separate read-only task): the brief below.
-3. **Pull request** (Claude): open one for the branch, so CI, CodeQL and CodeRabbit run. If CodeRabbit doesn't start by itself, comment `@coderabbitai review`; do the same after the fixes. Wait until all three have finished.
+3. **Pull request** (Claude): open one for the branch, so CI, CodeQL and CodeRabbit run. If CodeRabbit doesn't start by itself, comment `@coderabbitai review`; do the same after the fixes. All three must finish without errors on the final code, fixes included, before the reports are written.
 4. **Verify** (Claude): rerun the tests once, check every finding from the audit, CodeRabbit and CodeQL in the code, and fix or send back anything real.
 5. **Three reports** (Claude): one file, `Reports/vX.Y.Z.md`, with the sections below. Shown to the owner before anything is merged.
 6. **Release** (Claude): only after the owner says "release it", as in `Design/Phase5/CLAUDE.md` §8.
