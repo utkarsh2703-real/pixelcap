@@ -99,29 +99,56 @@ struct SceneView: View {
     var reaction: ActiveReaction? = nil
     var reactionOverride: ReactionSnapshot? = nil
     var fadeOverride: SceneFadeSnapshot? = nil
+    var windClock: WindTick = SceneWind.stillTick
+    var windSuppressed: Bool = false
+    var fixedWindTick: Int? = nil
     var onReactionComplete: (Int) -> Void = { _ in }
     var onFadeChange: ((Bool) -> Void)? = nil
 
     var body: some View {
-        ZStack(alignment: .bottom) {
+        SceneWind.recordEval("scene")
+        return ZStack(alignment: .bottom) {
             SceneBackdropHost(
                 sceneTime: sceneTime,
                 lowPowerMode: lowPowerMode,
                 reduceMotionOverride: reduceMotionOverride,
                 fadeOverride: fadeOverride,
+                windClock: windClock,
+                windSuppressed: windSuppressed,
+                fixedWindTick: fixedWindTick,
                 onFadeChange: onFadeChange
             )
             if let override = reactionOverride {
-                VoltReactionLayer(pose: pose, reaction: override.reaction, elapsedMs: override.elapsedMs)
+                VoltReactionLayer(
+                    pose: pose,
+                    reaction: override.reaction,
+                    elapsedMs: override.elapsedMs,
+                    windClock: windClock,
+                    windSuppressed: windSuppressed,
+                    fixedWindTick: fixedWindTick
+                )
             } else if let reaction {
-                ReactionRunner(pose: pose, active: reaction, onComplete: onReactionComplete)
-                    .id(reaction.id)
-            } else if let volt = Art.image(Art.name(pose)) {
-                Image(nsImage: volt).resizable().frame(width: 149, height: 149).padding(.bottom, 5)
+                ReactionRunner(
+                    pose: pose,
+                    active: reaction,
+                    windClock: windClock,
+                    windSuppressed: windSuppressed,
+                    fixedWindTick: fixedWindTick,
+                    onComplete: onReactionComplete
+                )
+                .id(reaction.id)
+            } else {
+                VoltSpriteView(
+                    pose: pose,
+                    clock: windClock,
+                    suppressed: windSuppressed,
+                    fixedTick: fixedWindTick
+                )
             }
         }
         .frame(width: 320, height: 152, alignment: .bottom)
         .clipped()
+        .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
 }
@@ -138,6 +165,9 @@ private struct SceneBackdropHost: View {
     var lowPowerMode: Bool
     var reduceMotionOverride: Bool?
     var fadeOverride: SceneFadeSnapshot?
+    var windClock: WindTick
+    var windSuppressed: Bool
+    var fixedWindTick: Int?
     var onFadeChange: ((Bool) -> Void)?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -155,14 +185,31 @@ private struct SceneBackdropHost: View {
     var body: some View {
         ZStack {
             if let override = fadeOverride {
-                SceneFadeView(outgoing: override.from, incoming: override.to, opacity: override.opacity)
+                SceneFadeView(
+                    outgoing: override.from,
+                    incoming: override.to,
+                    opacity: override.opacity,
+                    windClock: windClock,
+                    windSuppressed: windSuppressed,
+                    fixedWindTick: fixedWindTick
+                )
             } else if let fade = activeFade, fade.to == sceneTime.time, canFade {
-                SceneFadeRunner(fade: fade) { finishedID in
+                SceneFadeRunner(
+                    fade: fade,
+                    windClock: windClock,
+                    windSuppressed: windSuppressed,
+                    fixedWindTick: fixedWindTick
+                ) { finishedID in
                     finishFade(id: finishedID)
                 }
                 .id(fade.id)
             } else {
-                SceneBackdrop(time: sceneTime.time)
+                SceneBackdrop(
+                    time: sceneTime.time,
+                    windClock: windClock,
+                    windSuppressed: windSuppressed,
+                    fixedWindTick: fixedWindTick
+                )
             }
         }
         .onChange(of: sceneTime.time) { oldTime, newTime in
@@ -206,13 +253,23 @@ private struct SceneBackdropHost: View {
 
     private struct SceneFadeRunner: View {
         var fade: ActiveFade
+        var windClock: WindTick
+        var windSuppressed: Bool
+        var fixedWindTick: Int?
         var onComplete: (Int) -> Void
 
         @State private var opacity: Double = 0
         @State private var started = false
 
         var body: some View {
-            SceneFadeView(outgoing: fade.from, incoming: fade.to, opacity: opacity)
+            SceneFadeView(
+                outgoing: fade.from,
+                incoming: fade.to,
+                opacity: opacity,
+                windClock: windClock,
+                windSuppressed: windSuppressed,
+                fixedWindTick: fixedWindTick
+            )
                 .onAppear {
                     guard !started else { return }
                     started = true
@@ -231,6 +288,9 @@ private struct SceneFadeView: View, Animatable {
     var outgoing: TimeOfDay
     var incoming: TimeOfDay
     var opacity: Double
+    var windClock: WindTick
+    var windSuppressed: Bool
+    var fixedWindTick: Int?
 
     var animatableData: Double {
         get { opacity }
@@ -239,24 +299,114 @@ private struct SceneFadeView: View, Animatable {
 
     var body: some View {
         ZStack {
-            SceneBackdrop(time: outgoing)
-            SceneBackdrop(time: incoming)
-                .opacity(opacity)
+            SceneBackdrop(
+                time: outgoing,
+                windClock: windClock,
+                windSuppressed: windSuppressed,
+                fixedWindTick: fixedWindTick
+            )
+            SceneBackdrop(
+                time: incoming,
+                windClock: windClock,
+                windSuppressed: windSuppressed,
+                fixedWindTick: fixedWindTick
+            )
+            // Flatten sky + clouds + city before opacity so the old city never shows through.
+            .compositingGroup()
+            .opacity(opacity)
         }
     }
 }
 
-private struct SceneBackdrop: View {
+struct SceneBackdrop: View {
     var time: TimeOfDay
+    var windClock: WindTick = SceneWind.stillTick
+    var windSuppressed: Bool = false
+    var fixedWindTick: Int? = nil
 
     var body: some View {
-        if let image = Art.image(Art.name(time)) {
-            Image(nsImage: image)
-                .resizable()
-                .frame(width: 320, height: 160)
-                .frame(width: 320, height: 152)
-                .clipped()
+        ZStack(alignment: .topLeading) {
+            if let sky = Art.image(Art.skyName(time)) {
+                Image(nsImage: sky)
+                    .interpolation(.none)
+                    .resizable()
+                    .frame(width: 320, height: 160)
+            }
+            RooftopCloudsView(
+                time: time,
+                clock: windClock,
+                suppressed: windSuppressed,
+                fixedTick: fixedWindTick
+            )
+            if let city = Art.image(Art.cityName(time)) {
+                Image(nsImage: city)
+                    .interpolation(.none)
+                    .resizable()
+                    .frame(width: 320, height: 160)
+            }
         }
+        .frame(width: 320, height: 160)
+        .frame(width: 320, height: 152)
+        .clipped()
+    }
+}
+
+/// Only this view observes the rooftop clock for the drifting cloud strip.
+private struct RooftopCloudsView: View {
+    var time: TimeOfDay
+    @ObservedObject var clock: WindTick
+    var suppressed: Bool
+    var fixedTick: Int?
+
+    @Environment(\.displayScale) private var displayScale
+
+    var body: some View {
+        SceneWind.recordEval("rooftopClouds")
+        let tick = fixedTick ?? (suppressed ? 0 : clock.tick)
+        let offsetPt = SceneWind.cloudOffsetPt(tick: tick, scale: displayScale)
+        return Group {
+            if let clouds = Art.image(Art.cloudsName(time)) {
+                HStack(spacing: 0) {
+                    Image(nsImage: clouds)
+                        .interpolation(.none)
+                        .resizable()
+                        .frame(width: 640, height: 160)
+                    Image(nsImage: clouds)
+                        .interpolation(.none)
+                        .resizable()
+                        .frame(width: 640, height: 160)
+                }
+                .frame(width: 1280, height: 160, alignment: .leading)
+                .offset(x: -offsetPt)
+            }
+        }
+        .frame(width: 320, height: 160, alignment: .topLeading)
+        .clipped()
+        .animation(nil, value: tick)
+    }
+}
+
+/// Only this view observes the rooftop clock for VOLT's flying cape.
+struct VoltSpriteView: View {
+    var pose: Pose
+    @ObservedObject var clock: WindTick
+    var suppressed: Bool = false
+    var fixedTick: Int? = nil
+
+    var body: some View {
+        SceneWind.recordEval("voltSprite")
+        let tick = fixedTick ?? (suppressed ? 0 : clock.tick)
+        let frame = SceneWind.capeFrame(tick: tick, pose: pose)
+        return Group {
+            if let volt = Art.image(Art.name(pose, frame: frame)) {
+                Image(nsImage: volt)
+                    .interpolation(.none)
+                    .resizable()
+                    .frame(width: 149, height: 149)
+            }
+        }
+        .padding(.bottom, 5)
+        .animation(nil, value: tick)
     }
 }
 
@@ -497,7 +647,8 @@ struct PixelTabs<Item: Hashable>: View {
     private var selectedIndex: Int { items.firstIndex(of: selected) ?? 0 }
 
     var body: some View {
-        HStack(spacing: 0) {
+        SceneWind.recordEval("pixelTabs")
+        return HStack(spacing: 0) {
             ForEach(items, id: \.self) { item in
                 let isSelected = item == selected
                 Button { select(item) } label: {
