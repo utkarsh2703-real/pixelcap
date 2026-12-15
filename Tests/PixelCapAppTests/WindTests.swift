@@ -619,8 +619,14 @@ extension AppTests {
         harness.state.lowPowerMode = false
         #expect(await waitWind { harness.clock.rooftop.tick > tickAtLowPower })
 
-        // 3. Window not visible: verify both NSWindow.didChangeOcclusionStateNotification and visibility override stop the clock.
+        // 3. Window not visible. The occlusion notice must take visibility from occlusionState, whatever this
+        // machine reports for it (GitHub's runner says visible, a test process here often says hidden).
         NotificationCenter.default.post(name: NSWindow.didChangeOcclusionStateNotification, object: panel)
+        let reportedVisible = panel.isOpen && panel.occlusionState.contains(.visible)
+        let sessionVisible = panel.session.isWindowVisible
+        #expect(sessionVisible == reportedVisible, "the occlusion notice must update visibility")
+        // What an occluded window, a sleeping display or the lock screen reports.
+        panel.session.setWindowVisible(false)
         #expect(await waitWind { !harness.clock.isRunning })
         let tickWhenOccluded = harness.clock.rooftop.tick
         try await Task.sleep(for: .milliseconds(350))
