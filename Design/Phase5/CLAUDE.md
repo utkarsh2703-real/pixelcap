@@ -2,7 +2,7 @@
 
 The full plan for PixelCap's next two releases. The main `CLAUDE.md` still applies; where this file is more specific, it wins for this work.
 
-**Status 2026-12-14:** security fixes and the 20% alert built, not released. The afternoon and holding sample is drawn and passed Claude's checks; it waits for the owner's approval. Start a step only when the owner says so.
+**Status 2026-12-14:** done. v0.10.1 (security fixes and the 20% alert) and v0.11.0 (moving clouds, cape and lab) are released. Next is the manual checklist in the main `CLAUDE.md` §9.2, then v1.0.0.
 
 ---
 
