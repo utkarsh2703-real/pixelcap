@@ -20,6 +20,9 @@ struct NerdsView: View {
     var barGrowthOverride: CGFloat? = nil
     var findingsPageOverride: CGFloat? = nil
     var progressRevealOverride: CGFloat? = nil
+    var windClock: WindTick? = nil
+    var windSuppressed: Bool? = nil
+    var fixedWindTick: Int? = nil
     var back: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -48,6 +51,9 @@ struct NerdsView: View {
         barGrowthOverride: CGFloat? = nil,
         findingsPageOverride: CGFloat? = nil,
         progressRevealOverride: CGFloat? = nil,
+        windClock: WindTick? = nil,
+        windSuppressed: Bool? = nil,
+        fixedWindTick: Int? = nil,
         back: @escaping () -> Void
     ) {
         self.insight = insight
@@ -65,6 +71,9 @@ struct NerdsView: View {
         self.barGrowthOverride = barGrowthOverride
         self.findingsPageOverride = findingsPageOverride
         self.progressRevealOverride = progressRevealOverride
+        self.windClock = windClock
+        self.windSuppressed = windSuppressed
+        self.fixedWindTick = fixedWindTick
         self.back = back
         _page = State(initialValue: page)
         _outgoingPage = State(initialValue: outgoingPageOverride)
@@ -85,14 +94,18 @@ struct NerdsView: View {
     }
 
     var body: some View {
+        SceneWind.recordEval("nerds")
         let activeOutgoing = outgoingPageOverride ?? outgoingPage
         let activeBlend = blendOverride ?? blend
         let activeGrowth = barGrowthOverride ?? barGrowth
-        VStack(alignment: .leading, spacing: 0) {
+        let effectiveWindSuppressed = windSuppressed ?? (reduceMotion || lowPowerMode)
+        return VStack(alignment: .leading, spacing: 0) {
             header
-            if let lab = Art.image(Art.lab) {
-                Image(nsImage: lab).resizable().frame(width: 320, height: 78).accessibilityHidden(true)
-            }
+            LabSceneView(
+                clock: windClock ?? SceneWind.stillTick,
+                suppressed: effectiveWindSuppressed,
+                fixedTick: fixedWindTick
+            )
             PixelTabs(items: Page.allCases, selected: page, title: { $0.rawValue.uppercased() }, glow: glow,
                       height: 32, bold: true, durationMs: Motion.labTabMs, indicatorOverride: tabIndicatorOverride) { selectPage($0) }
                 .padding(.horizontal, 18)
@@ -277,4 +290,117 @@ struct NerdsView: View {
     /// Not bold: Silkscreen's bold "%" looks like a "Z".
     private func value(_ text: String) -> some View { Text(text).font(Theme.font(12)) }
     private func percent(_ value: Int?) -> String { value.map { "\($0)%" } ?? "--" }
+}
+
+/// The lab above the tabs on For the Nerds. Only its four small moving views observe the lab clock.
+struct LabSceneView: View {
+    var clock: WindTick? = nil
+    var suppressed: Bool = false
+    var fixedTick: Int? = nil
+
+    var body: some View {
+        let resolvedClock = clock ?? SceneWind.stillTick
+        ZStack(alignment: .topLeading) {
+            if let sky = Art.image(Art.labSky) {
+                Image(nsImage: sky)
+                    .interpolation(.none)
+                    .resizable()
+                    .frame(width: 320, height: 78)
+            }
+            LabCloudsView(clock: resolvedClock, suppressed: suppressed, fixedTick: fixedTick)
+            if let front = Art.image(Art.labFront) {
+                Image(nsImage: front)
+                    .interpolation(.none)
+                    .resizable()
+                    .frame(width: 320, height: 78)
+            }
+            LabCropView(
+                track: SceneWind.labCape,
+                clock: resolvedClock,
+                suppressed: suppressed,
+                fixedTick: fixedTick,
+                imageName: Art.labCapeName
+            )
+            LabCropView(
+                track: SceneWind.labBubbles,
+                clock: resolvedClock,
+                suppressed: suppressed,
+                fixedTick: fixedTick,
+                imageName: Art.labBubblesName
+            )
+            LabCropView(
+                track: SceneWind.labWave,
+                clock: resolvedClock,
+                suppressed: suppressed,
+                fixedTick: fixedTick,
+                imageName: Art.labWaveName
+            )
+        }
+        .frame(width: 320, height: 78, alignment: .topLeading)
+        .clipped()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct LabCloudsView: View {
+    @ObservedObject var clock: WindTick
+    var suppressed: Bool
+    var fixedTick: Int?
+
+    @Environment(\.displayScale) private var displayScale
+
+    var body: some View {
+        SceneWind.recordEval("labClouds")
+        let tick = fixedTick ?? (suppressed ? 0 : clock.tick)
+        let offsetPt = SceneWind.cloudOffsetPt(
+            tick: tick,
+            pxPerTick: SceneWind.labCloudPxPerTick,
+            scale: displayScale
+        )
+        return Group {
+            if let clouds = Art.image(Art.labClouds) {
+                HStack(spacing: 0) {
+                    Image(nsImage: clouds)
+                        .interpolation(.none)
+                        .resizable()
+                        .frame(width: 640, height: 78)
+                    Image(nsImage: clouds)
+                        .interpolation(.none)
+                        .resizable()
+                        .frame(width: 640, height: 78)
+                }
+                .frame(width: 1280, height: 78, alignment: .leading)
+                .offset(x: -offsetPt)
+            }
+        }
+        .frame(width: 320, height: 78, alignment: .topLeading)
+        .clipped()
+        .animation(nil, value: tick)
+    }
+}
+
+private struct LabCropView: View {
+    var track: SceneWind.LabTrack
+    @ObservedObject var clock: WindTick
+    var suppressed: Bool
+    var fixedTick: Int?
+    var imageName: (Int) -> String
+
+    var body: some View {
+        SceneWind.recordEval("labCrop")
+        let tick = fixedTick ?? (suppressed ? 0 : clock.tick)
+        let frame = SceneWind.labFrame(tick: tick, track: track)
+        let rect = track.rectPt
+        return Group {
+            if let image = Art.image(imageName(frame)) {
+                Image(nsImage: image)
+                    .interpolation(.none)
+                    .resizable()
+                    .frame(width: rect.width, height: rect.height)
+                    .offset(x: rect.minX, y: rect.minY)
+            }
+        }
+        .animation(nil, value: tick)
+    }
 }

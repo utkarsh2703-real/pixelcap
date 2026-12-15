@@ -17,6 +17,9 @@ struct VoltReactionLayer: View, Animatable {
     var pose: Pose
     var reaction: VoltReaction
     var elapsedMs: Double
+    var windClock: WindTick = SceneWind.stillTick
+    var windSuppressed: Bool = false
+    var fixedWindTick: Int? = nil
 
     var animatableData: Double {
         get { elapsedMs }
@@ -26,13 +29,13 @@ struct VoltReactionLayer: View, Animatable {
     var body: some View {
         let frame = VoltReaction.frame(reaction: reaction, pose: pose, elapsedMs: elapsedMs)
         ZStack(alignment: .bottom) {
-            if let volt = Art.image(Art.name(pose)) {
-                Image(nsImage: volt)
-                    .resizable()
-                    .frame(width: 149, height: 149)
-                    .padding(.bottom, 5)
-                    .offset(x: frame.offset.x, y: frame.offset.y)
-            }
+            VoltSpriteView(
+                pose: pose,
+                clock: windClock,
+                suppressed: windSuppressed,
+                fixedTick: fixedWindTick
+            )
+            .offset(x: frame.offset.x, y: frame.offset.y)
             if !frame.effects.isEmpty {
                 ZStack {
                     ReactionEffectsShape(effects: frame.effects, outline: true)
@@ -53,13 +56,24 @@ struct VoltReactionLayer: View, Animatable {
 struct ReactionRunner: View {
     var pose: Pose
     var active: ActiveReaction
+    var windClock: WindTick = SceneWind.stillTick
+    var windSuppressed: Bool = false
+    var fixedWindTick: Int? = nil
     var onComplete: (Int) -> Void
 
     @State private var elapsedMs: Double = 0
     @State private var started = false
 
     var body: some View {
-        VoltReactionLayer(pose: pose, reaction: active.reaction, elapsedMs: elapsedMs)
+        SceneWind.recordEval("reactionRunner")
+        return VoltReactionLayer(
+            pose: pose,
+            reaction: active.reaction,
+            elapsedMs: elapsedMs,
+            windClock: windClock,
+            windSuppressed: windSuppressed,
+            fixedWindTick: fixedWindTick
+        )
             .onAppear {
                 guard !started else { return }
                 started = true
