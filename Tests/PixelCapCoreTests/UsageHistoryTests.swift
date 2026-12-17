@@ -95,6 +95,56 @@ private func record(_ h: inout UsageHistory, _ percent: Int, _ onAC: Bool, _ dat
     #expect(UsageHistory.load(from: try JSONEncoder().encode(h)) == UsageHistory())
 }
 
+@Test func historyLoadingRejectsHostileOrCorruptData() throws {
+    let now = at(2026, 12, 13, 12)
+    let good = UnpluggedSession(start: at(2026, 12, 12, 10), end: at(2026, 12, 12, 12), startPercent: 90, endPercent: 60)
+    let exactMax = UnpluggedSession(start: at(2026, 11, 28, 10), end: at(2026, 11, 28, 10).addingTimeInterval(14 * 86400), startPercent: 100, endPercent: 0)
+    let badSessions = [
+        UnpluggedSession(start: at(2026, 12, 12, 10), end: at(2026, 12, 12, 11), startPercent: Int.max, endPercent: -1),
+        UnpluggedSession(start: at(2026, 12, 12, 10), end: at(2026, 12, 12, 11), startPercent: -1, endPercent: 50),
+        UnpluggedSession(start: at(2026, 12, 12, 10), end: at(2026, 12, 12, 11), startPercent: 101, endPercent: 50),
+        UnpluggedSession(start: at(2026, 12, 12, 10), end: at(2026, 12, 12, 11), startPercent: 80, endPercent: 101),
+        UnpluggedSession(start: at(2026, 12, 12, 12), end: at(2026, 12, 12, 10), startPercent: 80, endPercent: 50),
+        UnpluggedSession(start: at(2026, 12, 1, 10), end: at(2026, 12, 1, 10).addingTimeInterval(14 * 86400 + 1), startPercent: 80, endPercent: 50),
+        UnpluggedSession(start: Date(timeIntervalSinceReferenceDate: -1e15), end: Date(timeIntervalSinceReferenceDate: 1e15), startPercent: 80, endPercent: 50),
+    ]
+    let encoder = JSONEncoder()
+    struct RawHistory: Encodable {
+        var version = 1
+        var sessions: [UnpluggedSession]
+        var days: [String]
+        var open: UnpluggedSession?
+    }
+    let mixed = try encoder.encode(RawHistory(
+        sessions: [good, exactMax] + badSessions,
+        days: ["2026-12-12"],
+        open: UnpluggedSession(start: at(2026, 12, 13, 11), end: at(2026, 12, 13, 10), startPercent: Int.max, endPercent: -1)
+    ))
+    let loaded = UsageHistory.load(from: mixed)
+    #expect(loaded.sessions == [good, exactMax])
+    #expect(loaded.open == nil)
+    #expect(loaded.days == ["2026-12-12"])
+    // Planner, findings, and charts all run safely on the sanitized history.
+    _ = LimitPlanner.plan(history: loaded, now: now, calendar: newYork)
+    _ = UsageFindings(history: loaded, now: now, calendar: newYork)
+    _ = UsageCharts(history: loaded, now: now, calendar: newYork)
+
+    // Exceeding session or day caps falls back to empty history.
+    let tooManySessions = try encoder.encode(RawHistory(
+        sessions: Array(repeating: good, count: 5001),
+        days: ["2026-12-12"],
+        open: nil
+    ))
+    #expect(UsageHistory.load(from: tooManySessions) == UsageHistory())
+
+    let tooManyDays = try encoder.encode(RawHistory(
+        sessions: [good],
+        days: (0..<121).map { String(format: "2026-01-%02d", $0) },
+        open: nil
+    ))
+    #expect(UsageHistory.load(from: tooManyDays) == UsageHistory())
+}
+
 @Test func chartsTheLastFourWeeks() {
     // Sunday 13 December 2026. The 12th wasn't recorded, and 15 November is too old.
     func session(_ start: Date, _ end: Date, _ drop: Int) -> UnpluggedSession {
