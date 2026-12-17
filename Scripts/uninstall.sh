@@ -18,6 +18,7 @@ if [[ -n "$app" ]]; then
 else
   echo "PixelCap.app not found in /Applications or $HOME/Applications."
   echo "Turn the limit off in System Settings > Battery > (i) next to Charging."
+  echo "PixelCap may have turned off Optimized Battery Charging: check it there too."
   echo "Now drag this to the Trash:"
 fi
 echo "  $HOME/Library/Application Support/PixelCap"
