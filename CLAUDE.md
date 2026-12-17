@@ -177,7 +177,7 @@ JSON in `~/Library/Application Support/PixelCap/`: `settings.json` and `history.
 - Downloads are limited to 1 MB for the release details, 4 KB for the signature and 50 MB for the archive, over `https` from `github.com`.
 - Install only if the signature is valid and the app inside has our bundle ID, the promised version, a newer version than this one, and an intact code signature. Otherwise leave the app alone and show `COULDN'T UPDATE` with RETRY.
 - Then swap the app in one step (`RENAME_SWAP`), so there's always a working copy, quit as in §5.4 (but keep a running top up), and reopen.
-- The private key is in the owner's login Keychain as `PixelCap update key` and in the GitHub secret `PIXELCAP_UPDATE_KEY`. Never in git. If it's lost, installed copies can't update themselves.
+- The private key is in the owner's login Keychain as `PixelCap update key` and in the GitHub `release` environment secret `PIXELCAP_UPDATE_KEY` (usable only by `v*` tags, after the owner approves the run). Never in git. If it's lost, installed copies can't update themselves.
 
 Rehearsed on this Mac 2026-12-13 from a local server: a copy in `/Applications` replaced itself without a macOS prompt and reopened in about a second. Repeated the same day from GitHub, updating to the published v0.5.0.
 
@@ -337,7 +337,7 @@ macOS may occasionally charge to 100% to recalibrate, and may drain down to a ne
 
 - **Repo:** GitHub repo `pixelcap`, public since 2026-12-13 so the app can fetch updates.
 - **`ci.yml`** (push and PR, `macos-15` or newer): `make test`, `make build`. Never touches the runner's charge settings.
-- **`release.yml`** (tag `v*`): build, ad-hoc sign, make the `.dmg` with `hdiutil`, zip and sign the update, attach them all to the GitHub Release. Needs the `PIXELCAP_UPDATE_KEY` secret.
+- **`release.yml`** (tag `v*`): build, ad-hoc sign, make the `.dmg` with `hdiutil`, zip and sign the update, attach them all to the GitHub Release. Runs in the `release` environment: the owner approves each run before it can read the `PIXELCAP_UPDATE_KEY` secret. Rulesets protect `main` and `v*` tags from deletion and force-pushes, and Actions must be pinned to a full SHA.
 - **Release gate:** every feature release passes `RELEASING.md` first: Antigravity builds, tests and audits security; Claude verifies and writes the testing, security and product quality reports; the owner then says "release it".
 - There is no paid Apple Developer account, so the app isn't notarized. The README explains approving it the first time in System Settings › Privacy & Security.
 
@@ -345,7 +345,7 @@ macOS may occasionally charge to 100% to recalibrate, and may drain down to a ne
 
 ## 11. Milestones
 
-**Status 2026-12-17:** the code for M1 to M6 is written, builds, and passes its unit tests. CI is green on GitHub. v0.11.1 is released (it frees the panel's pictures while closed). Command Line Tools 27.3's SDK can't compile the SwiftUI code, so the `Makefile` uses the 26.5 SDK. Still open: the manual checklist (§9.2), and the v1.0.0 release.
+**Status 2026-12-17:** the code for M1 to M6 is written, builds, and passes its unit tests. CI is green on GitHub. v0.12.0 is released: security fixes from two audits (v0.11.1 freed the panel's pictures while closed, v0.11.2 brought the new icon). Command Line Tools 27.3's SDK can't compile the SwiftUI code, so the `Makefile` uses the 26.5 SDK. Still open: the manual checklist (§9.2), and the v1.0.0 release.
 
 **Redesign, agreed 2026-12-14:** (1) interface motion, released in v0.7.0, (2) findings and learning pages, released in v0.8.0, (3) VOLT's reactions, released in v0.9.0, (4) four times of day, released in v0.10.0 with new icons. ChatGPT designs, Antigravity builds `UI/` on its own branch, Claude does the backend, review, merging and releases. From 2026-12-14 Antigravity also runs the tests and the security audit, and Claude verifies them (`RELEASING.md`). Security fixes and the 20% alert were released in v0.10.1. (5) Moving clouds, VOLT's flying cape and a living lab, released in v0.11.0. The full plan, with the ChatGPT and Antigravity prompts, is `Design/Phase5/CLAUDE.md`. Each phase is tested as a whole before release. Approved designs: `Design/Phase1/motion-spec.md`, `Design/Phase2/design-spec.md` with `copy.md`, `Design/Phase3/design-spec.md` and `Design/Phase4/design-spec.md`. The repo is public, so designs, tests and screenshots must use made-up usage, never the owner's history.
 
