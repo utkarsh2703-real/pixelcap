@@ -1,10 +1,23 @@
 #!/bin/bash
 # Stops PixelCap and restores normal charging. Deletes nothing itself.
 set -euo pipefail
-pkill -x PixelCap || true
+pkill -u "$(id -u)" -x PixelCap || true
 sleep 1
-/Applications/PixelCap.app/Contents/MacOS/PixelCap --restore
-echo "Now drag these to the Trash:"
-echo "  /Applications/PixelCap.app"
+if [[ -x "/Applications/PixelCap.app/Contents/MacOS/PixelCap" ]]; then
+  app="/Applications/PixelCap.app"
+elif [[ -x "$HOME/Applications/PixelCap.app/Contents/MacOS/PixelCap" ]]; then
+  app="$HOME/Applications/PixelCap.app"
+else
+  app=""
+fi
+if [[ -n "$app" ]]; then
+  "$app/Contents/MacOS/PixelCap" --restore
+  echo "Now drag these to the Trash:"
+  echo "  $app"
+else
+  echo "PixelCap.app not found in /Applications or $HOME/Applications."
+  echo "Turn the limit off in System Settings > Battery > (i) next to Charging."
+  echo "Now drag this to the Trash:"
+fi
 echo "  $HOME/Library/Application Support/PixelCap"
 echo "If PixelCap is still in System Settings > General > Login Items, remove it there."
