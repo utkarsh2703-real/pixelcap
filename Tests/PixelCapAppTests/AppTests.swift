@@ -173,6 +173,21 @@ import Testing
         #expect(!panel.isOpen && !panel.isVisible)
     }
 
+    /// The closed panel lets go of its unpacked pictures and reloads them on the next opening.
+    @Test @MainActor func closingReleasesPictures() throws {
+        Art.folder = resources.appending(path: "Art")
+        let panel = PanelWindow(rootView: PanelView(state: PanelState(mode: .auto, limit: 80, reason: "", toppingUp: false, launchAtLogin: false)))
+        let visible = NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let icon = NSRect(x: 700, y: 900, width: 22, height: 22)
+        for name in Art.names { _ = Art.image(name) }
+        #expect(Art.cachedCount == 61)
+        panel.show(below: icon, visible: visible, animated: false)
+        panel.hide(animated: false)
+        #expect(Art.cachedCount == 0)
+        #expect(Art.image(Art.labSky) != nil)
+        #expect(Art.cachedCount == 1)
+    }
+
     /// Sends real mouse events to the real window.
     @Test(.enabled(if: displayIsAwake)) @MainActor func buttonsRespondToClicks() async throws {
         var log: [String] = []
