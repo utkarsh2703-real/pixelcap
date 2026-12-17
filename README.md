@@ -21,7 +21,7 @@ An Apple silicon MacBook on macOS 26.4 or later. Tested only on macOS 27.2.1 (Ma
 
 ## Install
 
-1. Open the `.dmg` and drag PixelCap to Applications.
+1. Download the latest `PixelCap-<version>.dmg` from [Releases](https://github.com/utkarsh2703-real/pixelcap/releases/latest), open it and drag PixelCap to Applications.
 2. Open PixelCap. macOS blocks it the first time because the app isn't notarized.
 3. Go to System Settings > Privacy & Security, scroll down and click **Open Anyway**.
 
