@@ -105,4 +105,9 @@ enum Art {
         cache[name] = image
         return image
     }
+
+    static var cachedCount: Int { cache.count }
+
+    /// Unpacked pictures take about 22 MB; the closed panel shouldn't hold them.
+    static func releaseCache() { cache.removeAll() }
 }

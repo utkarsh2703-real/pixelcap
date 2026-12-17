@@ -127,7 +127,7 @@ final class PanelWindow: NSPanel {
             cancelGenie()
             session.setSettled()
             orderOut(nil)
-            NotificationCenter.default.post(name: Self.didHide, object: self)
+            didFinishHiding()
             return
         }
         session.markClosed()
@@ -137,7 +137,7 @@ final class PanelWindow: NSPanel {
         }
         session.setSettled()
         orderOut(nil)
-        NotificationCenter.default.post(name: Self.didHide, object: self)
+        didFinishHiding()
     }
 
     /// Animates a picture of the panel; the panel itself is only on screen at rest.
@@ -164,7 +164,7 @@ final class PanelWindow: NSPanel {
             } else {
                 self.session.markClosed()
                 self.session.setSettled()
-                NotificationCenter.default.post(name: Self.didHide, object: self)
+                didFinishHiding()
                 DispatchQueue.main.async { finished.orderOut(nil) }
             }
         }
@@ -191,8 +191,13 @@ final class PanelWindow: NSPanel {
         } else {
             session.markClosed()
             orderOut(nil)
-            NotificationCenter.default.post(name: Self.didHide, object: self)
+            didFinishHiding()
         }
+    }
+
+    private func didFinishHiding() {
+        Art.releaseCache()
+        NotificationCenter.default.post(name: Self.didHide, object: self)
     }
 
     func picture() -> CGImage? {
