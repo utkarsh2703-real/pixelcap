@@ -38,10 +38,42 @@ import Testing
         defer { try? FileManager.default.removeItem(at: stores.folder) }
         try stores.save(try Settings(mode: .auto, savedOptimizedCharging: true))
         let limiter = FakeLimiter()
-        #expect(Restore.run(stores: stores, limiter: limiter) == 0)
+        var output: [String] = []
+        #expect(Restore.run(stores: stores, limiter: limiter, write: { output.append($0) }) == 0)
         #expect(limiter.state == LimiterState(limit: 100, limitOn: false, optimizedOn: true))
         #expect(stores.loadSettings().mode == .off)
         #expect(stores.loadSettings().savedOptimizedCharging == nil)
+        #expect(output == ["Normal charging restored."])
+    }
+
+    @Test func restoreClearsLimitWhenSettingsAreMissingOrCorrupt() throws {
+        // Missing settings.json (e.g. deleted before uninstall): clears active limit and advises checking Optimized Charging.
+        do {
+            let stores = temporaryStores()
+            defer { try? FileManager.default.removeItem(at: stores.folder) }
+            let limiter = FakeLimiter()
+            var output: [String] = []
+            #expect(Restore.run(stores: stores, limiter: limiter, write: { output.append($0) }) == 0)
+            #expect(limiter.state == LimiterState(limit: 100, limitOn: false, optimizedOn: false))
+            #expect(stores.isFirstRun)
+            #expect(output.count == 2)
+            #expect(output[1].contains("Optimized Battery Charging"))
+            #expect(output[1].contains("System Settings"))
+        }
+        // Corrupt settings.json: clears active limit, resets mode to OFF, and advises checking Optimized Charging.
+        do {
+            let stores = temporaryStores()
+            defer { try? FileManager.default.removeItem(at: stores.folder) }
+            try FileManager.default.createDirectory(at: stores.folder, withIntermediateDirectories: true)
+            try Data("{corrupt".utf8).write(to: stores.folder.appending(path: "settings.json"))
+            let limiter = FakeLimiter()
+            var output: [String] = []
+            #expect(Restore.run(stores: stores, limiter: limiter, write: { output.append($0) }) == 0)
+            #expect(limiter.state == LimiterState(limit: 100, limitOn: false, optimizedOn: false))
+            #expect(stores.loadSettings().mode == .off)
+            #expect(output.count == 2)
+            #expect(output[1].contains("Optimized Battery Charging"))
+        }
     }
 
     /// Installs real signed archives over a real app bundle, from disk.
