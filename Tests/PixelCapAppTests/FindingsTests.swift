@@ -223,6 +223,13 @@ import Testing
         #expect(FindingsCopy.unpluggedDurationText((15 * 60 + 4) * 60) == "15H 04M")
         #expect(FindingsCopy.unpluggedDurationText((24 * 60 + 30) * 60) == "24H 30M")
         #expect(FindingsCopy.unpluggedDurationText((168 * 60 + 59) * 60) == "168H 59M")
+        // Non-finite, negative, or overflow-inducing durations return "0" safely.
+        #expect(FindingsCopy.unpluggedDurationText(-1) == "0")
+        #expect(FindingsCopy.unpluggedDurationText(-3600) == "0")
+        #expect(FindingsCopy.unpluggedDurationText(.nan) == "0")
+        #expect(FindingsCopy.unpluggedDurationText(.infinity) == "0")
+        #expect(FindingsCopy.unpluggedDurationText(-.infinity) == "0")
+        #expect(FindingsCopy.unpluggedDurationText(.greatestFiniteMagnitude) == "0")
 
         // Gaps: weeks array only contains a week from 2 weeks ago -> both columns must be missing (--).
         let sunCal = makeCalendar(firstWeekday: 1)
