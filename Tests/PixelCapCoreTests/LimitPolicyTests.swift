@@ -106,6 +106,15 @@ private func apply(_ target: Int?, _ saved: inout Bool?, _ fake: FakeLimiter) th
     #expect(fake.log.isEmpty)
 }
 
+@Test func forcedRestoreClearsActiveLimitEvenWithoutSavedState() throws {
+    let fake = FakeLimiter(limit: 80, on: true, optimized: false)
+    var saved: Bool?
+    try LimitApplier.apply(target: nil, saved: saved, force: true, to: fake, save: { saved = $0 }, wait: {})
+    #expect(fake.log == ["clear"])
+    #expect(fake.state == LimiterState(limit: 100, limitOn: false, optimizedOn: false))
+    #expect(saved == nil)
+}
+
 @Test func aTargetOf100RemovesTheCap() throws {
     let fake = FakeLimiter(limit: 80, on: true, optimized: false)
     var saved: Bool? = true

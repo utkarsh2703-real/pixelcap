@@ -27,7 +27,10 @@ enum FindingsCopy {
     }
 
     static func unpluggedDurationText(_ seconds: TimeInterval) -> String {
-        let totalMinutes = max(0, Int(floor(seconds / 60.0 + 0.5)))
+        guard seconds.isFinite, seconds > 0 else { return "0" }
+        let rounded = floor(seconds / 60.0 + 0.5)
+        guard rounded < Double(Int.max) else { return "0" }
+        let totalMinutes = Int(rounded)
         if totalMinutes == 0 { return "0" }
         let hours = totalMinutes / 60
         let minutes = totalMinutes % 60

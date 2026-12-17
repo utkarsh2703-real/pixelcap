@@ -60,12 +60,13 @@ public enum LimitApplier {
     public static func apply(
         target: Int?,
         saved: Bool?,
+        force: Bool = false,
         to limiter: ChargeLimiting,
         save: (Bool?) throws -> Void,
         wait: () -> Void = { Thread.sleep(forTimeInterval: 0.5) }
     ) throws {
         // Not in control: leave any limit the owner set in System Settings alone.
-        if target == nil && saved == nil { return }
+        if target == nil && saved == nil && !force { return }
 
         let before = try limiter.read()
         let wantOptimized: Bool

@@ -25,6 +25,46 @@ import Testing
         #expect(stores.loadHistory().days == history.days)
     }
 
+    @Test func storesRejectsOversizedAndNonRegularFiles() throws {
+        let files = FileManager.default
+        let stores = temporaryStores()
+        defer { try? files.removeItem(at: stores.folder) }
+        try files.createDirectory(at: stores.folder, withIntermediateDirectories: true)
+
+        let custom = try Settings(mode: .manual, manualLimit: 90)
+        let encodedSettings = try JSONEncoder().encode(custom)
+        let settingsURL = stores.folder.appending(path: "settings.json")
+        let historyURL = stores.folder.appending(path: "history.json")
+
+        // Exact limit succeeds; one byte over falls back to defaults.
+        let exactSettings = encodedSettings + Data(repeating: 0x20, count: Stores.Limit.settings - encodedSettings.count)
+        try exactSettings.write(to: settingsURL)
+        #expect(stores.loadSettings() == custom)
+        try (exactSettings + Data([0x20])).write(to: settingsURL)
+        #expect(stores.loadSettings() == .defaults)
+
+        var history = UsageHistory()
+        history.record(percent: 80, onAC: false, at: .now, calendar: .current)
+        let encodedHistory = try JSONEncoder().encode(history)
+        try (encodedHistory + Data(repeating: 0x20, count: Stores.Limit.history - encodedHistory.count + 1)).write(to: historyURL)
+        #expect(stores.loadHistory() == UsageHistory())
+
+        // Symlinks, directories, and FIFOs are rejected and load defaults without hanging.
+        let realTarget = stores.folder.appending(path: "real-settings.json")
+        try encodedSettings.write(to: realTarget)
+        try files.removeItem(at: settingsURL)
+        try files.createSymbolicLink(at: settingsURL, withDestinationURL: realTarget)
+        #expect(stores.loadSettings() == .defaults)
+
+        try files.removeItem(at: settingsURL)
+        try files.createDirectory(at: settingsURL, withIntermediateDirectories: true)
+        #expect(stores.loadSettings() == .defaults)
+
+        try files.removeItem(at: settingsURL)
+        #expect(mkfifo(settingsURL.path, 0o600) == 0)
+        #expect(stores.loadSettings() == .defaults)
+    }
+
     private final class FakeLimiter: ChargeLimiting, @unchecked Sendable {
         var state = LimiterState(limit: 80, limitOn: true, optimizedOn: false)
         func read() -> LimiterState { state }
@@ -38,10 +78,42 @@ import Testing
         defer { try? FileManager.default.removeItem(at: stores.folder) }
         try stores.save(try Settings(mode: .auto, savedOptimizedCharging: true))
         let limiter = FakeLimiter()
-        #expect(Restore.run(stores: stores, limiter: limiter) == 0)
+        var output: [String] = []
+        #expect(Restore.run(stores: stores, limiter: limiter, write: { output.append($0) }) == 0)
         #expect(limiter.state == LimiterState(limit: 100, limitOn: false, optimizedOn: true))
         #expect(stores.loadSettings().mode == .off)
         #expect(stores.loadSettings().savedOptimizedCharging == nil)
+        #expect(output == ["Normal charging restored."])
+    }
+
+    @Test func restoreClearsLimitWhenSettingsAreMissingOrCorrupt() throws {
+        // Missing settings.json (e.g. deleted before uninstall): clears active limit and advises checking Optimized Charging.
+        do {
+            let stores = temporaryStores()
+            defer { try? FileManager.default.removeItem(at: stores.folder) }
+            let limiter = FakeLimiter()
+            var output: [String] = []
+            #expect(Restore.run(stores: stores, limiter: limiter, write: { output.append($0) }) == 0)
+            #expect(limiter.state == LimiterState(limit: 100, limitOn: false, optimizedOn: false))
+            #expect(stores.isFirstRun)
+            #expect(output.count == 2)
+            #expect(output[1].contains("Optimized Battery Charging"))
+            #expect(output[1].contains("System Settings"))
+        }
+        // Corrupt settings.json: clears active limit, resets mode to OFF, and advises checking Optimized Charging.
+        do {
+            let stores = temporaryStores()
+            defer { try? FileManager.default.removeItem(at: stores.folder) }
+            try FileManager.default.createDirectory(at: stores.folder, withIntermediateDirectories: true)
+            try Data("{corrupt".utf8).write(to: stores.folder.appending(path: "settings.json"))
+            let limiter = FakeLimiter()
+            var output: [String] = []
+            #expect(Restore.run(stores: stores, limiter: limiter, write: { output.append($0) }) == 0)
+            #expect(limiter.state == LimiterState(limit: 100, limitOn: false, optimizedOn: false))
+            #expect(stores.loadSettings().mode == .off)
+            #expect(output.count == 2)
+            #expect(output[1].contains("Optimized Battery Charging"))
+        }
     }
 
     /// Installs real signed archives over a real app bundle, from disk.

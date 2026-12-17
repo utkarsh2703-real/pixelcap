@@ -84,11 +84,26 @@ public struct UsageHistory: Codable, Equatable, Sendable {
         return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
     }
 
+    static let maxSessionDuration: TimeInterval = 14 * 86400
+    static let maxSessions = 5000
+    static let maxDays = 120
+
+    private static func isValid(_ session: UnpluggedSession) -> Bool {
+        (0...100).contains(session.startPercent)
+            && (0...100).contains(session.endPercent)
+            && session.end >= session.start
+            && session.end.timeIntervalSince(session.start) <= maxSessionDuration
+    }
+
     public static func load(from data: Data?) -> UsageHistory {
         guard let data,
-              let decoded = try? JSONDecoder().decode(UsageHistory.self, from: data),
-              decoded.version == currentVersion
+              var decoded = try? JSONDecoder().decode(UsageHistory.self, from: data),
+              decoded.version == currentVersion,
+              decoded.sessions.count <= maxSessions,
+              decoded.days.count <= maxDays
         else { return UsageHistory() }
+        decoded.sessions.removeAll { !isValid($0) }
+        if let open = decoded.open, !isValid(open) { decoded.open = nil }
         return decoded
     }
 }

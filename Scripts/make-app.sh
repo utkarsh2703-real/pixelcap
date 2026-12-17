@@ -2,7 +2,8 @@
 # Builds dist/PixelCap.app. Usage: make-app.sh <version>
 set -euo pipefail
 cd "$(dirname "$0")/.."
-version="${1:-0.0.0}"
+version="${1-0.0.0}"
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "invalid version: $version" >&2; exit 1; }
 app="dist/PixelCap.app"
 
 swift build -c release --product PixelCap
