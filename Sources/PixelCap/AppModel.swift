@@ -331,8 +331,10 @@ final class AppModel: ObservableObject {
                 do {
                     try LimitApplier.apply(target: target, saved: saved, to: limiter, save: { value in
                         try DispatchQueue.main.sync {
+                            var copy = self.settings
+                            copy.savedOptimizedCharging = value
+                            try self.stores.save(copy)
                             self.settings.savedOptimizedCharging = value
-                            try self.stores.save(self.settings)
                         }
                     })
                 } catch {

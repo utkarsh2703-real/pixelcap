@@ -193,6 +193,10 @@ struct BackendProductTests {
         let model = AppModel(stores: stores, limiter: limiter)
         model.select(.manual)
         #expect(model.problem == .storage)
+        // Applying must not keep savedOptimizedCharging in memory when saving to disk fails.
+        await waitUntil { model.problem == .limitNotSet }
+        #expect(model.settings.savedOptimizedCharging == nil)
+        #expect(limiter.writes.isEmpty)
     }
 
     @Test @MainActor func appModelSampleIntegrationWithMockLimiter() async throws {
@@ -262,14 +266,17 @@ struct BackendProductTests {
     }
 
     @Test func restoreFirstRunAndFailurePaths() throws {
-        // First run (no settings.json): exit 0, does NOT touch limiter, does NOT create settings.json.
+        // Missing settings.json: exit 0, still clears an active limit, does NOT create settings.json, leaves Optimized Charging untouched.
         do {
             let stores = temporaryStores()
             defer { try? FileManager.default.removeItem(at: stores.folder) }
             let limiter = MockLimiter(limit: 85, limitOn: true, optimizedOn: true)
-            #expect(Restore.run(stores: stores, limiter: limiter) == 0)
-            #expect(limiter.writes.isEmpty)
+            var output: [String] = []
+            #expect(Restore.run(stores: stores, limiter: limiter, write: { output.append($0) }) == 0)
+            #expect(limiter.state == LimiterState(limit: 100, limitOn: false, optimizedOn: true))
+            #expect(limiter.writes == ["clear"])
             #expect(stores.isFirstRun)
+            #expect(output.contains { $0.contains("Optimized Battery Charging") })
         }
         // Limiter failure during restore: exit 1, preserves saved settings so retry works.
         do {
