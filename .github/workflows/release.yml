@@ -9,6 +9,7 @@ permissions: {}
 jobs:
   release:
     runs-on: macos-15
+    environment: release
     permissions:
       contents: write
     steps:
