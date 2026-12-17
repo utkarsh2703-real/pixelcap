@@ -1,6 +1,7 @@
 #!/bin/bash
 # Stops PixelCap and restores normal charging. Deletes nothing itself.
 set -euo pipefail
+status=0
 pkill -u "$(id -u)" -x PixelCap || true
 sleep 1
 if [[ -x "/Applications/PixelCap.app/Contents/MacOS/PixelCap" ]]; then
@@ -11,7 +12,7 @@ else
   app=""
 fi
 if [[ -n "$app" ]]; then
-  "$app/Contents/MacOS/PixelCap" --restore
+  "$app/Contents/MacOS/PixelCap" --restore || status=$?
   echo "Now drag these to the Trash:"
   echo "  $app"
 else
@@ -21,3 +22,4 @@ else
 fi
 echo "  $HOME/Library/Application Support/PixelCap"
 echo "If PixelCap is still in System Settings > General > Login Items, remove it there."
+exit "$status"
