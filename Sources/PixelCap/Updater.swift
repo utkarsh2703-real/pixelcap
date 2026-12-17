@@ -15,7 +15,11 @@ struct Updater: Sendable {
 
     /// Nil when the app wasn't packaged with update details, as in tests.
     static func standard(_ bundle: Bundle = .main) -> Updater? {
-        guard let feed = (bundle.object(forInfoDictionaryKey: "PixelCapUpdateFeed") as? String).flatMap(URL.init(string:)), feed.scheme == "https",
+        guard let feed = (bundle.object(forInfoDictionaryKey: "PixelCapUpdateFeed") as? String).flatMap(URL.init(string:)),
+              feed.scheme?.lowercased() == "https",
+              feed.host()?.lowercased() == "api.github.com",
+              feed.port == nil, feed.user == nil, feed.password == nil,
+              Release.repository(from: feed) != nil,
               let key = bundle.object(forInfoDictionaryKey: "PixelCapUpdateKey") as? String,
               let current = (bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String).flatMap(AppVersion.init)
         else { return nil }
@@ -26,7 +30,7 @@ struct Updater: Sendable {
     func check() async throws -> Release? {
         // 404 means nothing has been released yet.
         guard let data = try await fetch(feed, limit: Limit.feed, missingIsNil: true) else { return nil }
-        guard let release = Release(github: data) else { throw Failure.badReply }
+        guard let release = Release(github: data, feed: feed) else { throw Failure.badReply }
         return release.version > current ? release : nil
     }
 
@@ -48,6 +52,8 @@ struct Updater: Sendable {
         // The signed app must say it's the promised version, so an old release
         // can't be passed off as a new one.
         let new = unpacked.appending(path: "PixelCap.app")
+        var st = stat()
+        guard lstat(new.path, &st) == 0, (st.st_mode & S_IFMT) == S_IFDIR else { throw Failure.badApp }
         let info = NSDictionary(contentsOf: new.appending(path: "Contents/Info.plist"))
         guard info?["CFBundleIdentifier"] as? String == "com.pixelcap.app",
               (info?["CFBundleShortVersionString"] as? String).flatMap(AppVersion.init) == release.version,
@@ -76,14 +82,31 @@ struct Updater: Sendable {
     static func reopenAfterQuit(_ app: URL) throws {
         let shell = Process()
         shell.executableURL = URL(filePath: "/bin/sh")
-        shell.arguments = ["-c", "while kill -0 \"$1\" 2>/dev/null; do /bin/sleep 0.2; done; /usr/bin/open \"$2\"", "sh", "\(getpid())", app.path]
+        shell.arguments = ["-c", "while kill -0 \"$1\" 2>/dev/null; do /bin/sleep 0.2; done; /usr/bin/open -- \"$2\"", "sh", "\(getpid())", app.path]
         try shell.run()
+    }
+
+    private final class RedirectGuard: NSObject, URLSessionTaskDelegate {
+        func urlSession(
+            _ session: URLSession,
+            task: URLSessionTask,
+            willPerformHTTPRedirection response: HTTPURLResponse,
+            newRequest request: URLRequest,
+            completionHandler: @escaping (URLRequest?) -> Void
+        ) {
+            guard let url = request.url, Release.isAllowedRedirect(url) else {
+                task.cancel()
+                completionHandler(nil)
+                return
+            }
+            completionHandler(request)
+        }
     }
 
     func fetch(_ url: URL, limit: Int, missingIsNil: Bool = false) async throws -> Data? {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForResource = 300
-        let session = URLSession(configuration: configuration)
+        let session = URLSession(configuration: configuration, delegate: RedirectGuard(), delegateQueue: nil)
         defer { session.finishTasksAndInvalidate() }
         let (bytes, response) = try await session.bytes(from: url)
         if let status = (response as? HTTPURLResponse)?.statusCode, status != 200 {

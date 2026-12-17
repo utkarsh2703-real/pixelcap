@@ -3,7 +3,10 @@
 # The key comes from PIXELCAP_UPDATE_KEY, or from the login Keychain.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-zip="dist/PixelCap-${1:-0.0.0}.zip"
-export PIXELCAP_UPDATE_KEY="${PIXELCAP_UPDATE_KEY:-$(security find-generic-password -s "PixelCap update key" -w)}"
+version="${1-0.0.0}"
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "invalid version: $version" >&2; exit 1; }
+zip="dist/PixelCap-$version.zip"
+key="${PIXELCAP_UPDATE_KEY:-$(security find-generic-password -s "PixelCap update key" -w)}"
+unset PIXELCAP_UPDATE_KEY
 ditto -c -k --keepParent dist/PixelCap.app "$zip"
-swift Scripts/sign-update.swift "$zip" dist/PixelCap.app/Contents/Info.plist
+PIXELCAP_UPDATE_KEY="$key" swift Scripts/sign-update.swift "$zip" dist/PixelCap.app/Contents/Info.plist

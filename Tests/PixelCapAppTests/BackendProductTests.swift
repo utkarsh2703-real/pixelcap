@@ -193,6 +193,10 @@ struct BackendProductTests {
         let model = AppModel(stores: stores, limiter: limiter)
         model.select(.manual)
         #expect(model.problem == .storage)
+        // Applying must not keep savedOptimizedCharging in memory when saving to disk fails.
+        await waitUntil { model.problem == .limitNotSet }
+        #expect(model.settings.savedOptimizedCharging == nil)
+        #expect(limiter.writes.isEmpty)
     }
 
     @Test @MainActor func appModelSampleIntegrationWithMockLimiter() async throws {
@@ -262,14 +266,17 @@ struct BackendProductTests {
     }
 
     @Test func restoreFirstRunAndFailurePaths() throws {
-        // First run (no settings.json): exit 0, does NOT touch limiter, does NOT create settings.json.
+        // Missing settings.json: exit 0, still clears an active limit, does NOT create settings.json, leaves Optimized Charging untouched.
         do {
             let stores = temporaryStores()
             defer { try? FileManager.default.removeItem(at: stores.folder) }
             let limiter = MockLimiter(limit: 85, limitOn: true, optimizedOn: true)
-            #expect(Restore.run(stores: stores, limiter: limiter) == 0)
-            #expect(limiter.writes.isEmpty)
+            var output: [String] = []
+            #expect(Restore.run(stores: stores, limiter: limiter, write: { output.append($0) }) == 0)
+            #expect(limiter.state == LimiterState(limit: 100, limitOn: false, optimizedOn: true))
+            #expect(limiter.writes == ["clear"])
             #expect(stores.isFirstRun)
+            #expect(output.contains { $0.contains("Optimized Battery Charging") })
         }
         // Limiter failure during restore: exit 1, preserves saved settings so retry works.
         do {
@@ -297,9 +304,10 @@ struct BackendProductTests {
         private let listener: NWListener
 
         /// `announced` is the size the reply claims; nil leaves it out.
-        init(status: Int, body: String, announced: ((Int) -> Int?) = { $0 }) async throws {
+        init(status: Int, body: String, headers: [String] = [], announced: ((Int) -> Int?) = { $0 }) async throws {
             let length = announced(body.utf8.count).map { "Content-Length: \($0)\r\n" } ?? ""
-            let response = "HTTP/1.1 \(status) OK\r\n\(length)Connection: close\r\n\r\n\(body)"
+            let extra = headers.map { "\($0)\r\n" }.joined()
+            let response = "HTTP/1.1 \(status) OK\r\n\(length)\(extra)Connection: close\r\n\r\n\(body)"
             let data = Data(response.utf8)
             // Having promised more, stay on the line as a real server would.
             let unfinished = (announced(body.utf8.count) ?? 0) > body.utf8.count
@@ -343,46 +351,82 @@ struct BackendProductTests {
         // Test bundle lacks PixelCapUpdateFeed -> standard() returns nil.
         #expect(Updater.standard() == nil)
 
+        // standard(bundle) accepts only https://api.github.com/repos/<owner>/<repo>/releases/latest.
+        let files = FileManager.default
+        let bundleRoot = files.temporaryDirectory.appending(path: "PixelCapBundle-\(UUID().uuidString)")
+        defer { try? files.removeItem(at: bundleRoot) }
+        func makeBundle(_ name: String, feed: String) throws -> Bundle {
+            let dir = bundleRoot.appending(path: "\(name).bundle/Contents")
+            try files.createDirectory(at: dir, withIntermediateDirectories: true)
+            let plist: NSDictionary = [
+                "CFBundleIdentifier": "com.pixelcap.test.\(name)",
+                "CFBundleShortVersionString": "1.0.0",
+                "PixelCapUpdateFeed": feed,
+                "PixelCapUpdateKey": "AAAA",
+            ]
+            try plist.write(to: dir.appending(path: "Info.plist"))
+            return try #require(Bundle(url: bundleRoot.appending(path: "\(name).bundle")))
+        }
+        #expect(Updater.standard(try makeBundle("good", feed: "https://api.github.com/repos/owner/pixelcap/releases/latest")) != nil)
+        #expect(Updater.standard(try makeBundle("wronghost", feed: "https://evil.example/repos/owner/pixelcap/releases/latest")) == nil)
+        #expect(Updater.standard(try makeBundle("githubhost", feed: "https://github.com/repos/owner/pixelcap/releases/latest")) == nil)
+        #expect(Updater.standard(try makeBundle("httpfeed", feed: "http://api.github.com/repos/owner/pixelcap/releases/latest")) == nil)
+
         let pub = Curve25519.Signing.PrivateKey().publicKey.rawRepresentation.base64EncodedString()
         let v100 = try #require(AppVersion("1.0.0"))
+        func localFeed(_ port: UInt16) -> URL {
+            URL(string: "http://127.0.0.1:\(port)/repos/owner/pixelcap/releases/latest")!
+        }
 
         // 404 -> nil (no release published yet).
         do {
             let srv = try await OneShotHTTPServer(status: 404, body: "{}")
             defer { srv.stop() }
-            let updater = Updater(feed: URL(string: "http://127.0.0.1:\(srv.port)/latest")!, publicKey: pub, current: v100)
+            let updater = Updater(feed: localFeed(srv.port), publicKey: pub, current: v100)
             #expect(try await updater.check() == nil)
         }
         // 500 -> throws badReply.
         do {
             let srv = try await OneShotHTTPServer(status: 500, body: "error")
             defer { srv.stop() }
-            let updater = Updater(feed: URL(string: "http://127.0.0.1:\(srv.port)/latest")!, publicKey: pub, current: v100)
+            let updater = Updater(feed: localFeed(srv.port), publicKey: pub, current: v100)
             await #expect(throws: Updater.Failure.self) { _ = try await updater.check() }
         }
         // 200 with invalid JSON -> throws badReply.
         do {
             let srv = try await OneShotHTTPServer(status: 200, body: "not-json")
             defer { srv.stop() }
-            let updater = Updater(feed: URL(string: "http://127.0.0.1:\(srv.port)/latest")!, publicKey: pub, current: v100)
+            let updater = Updater(feed: localFeed(srv.port), publicKey: pub, current: v100)
             await #expect(throws: Updater.Failure.self) { _ = try await updater.check() }
         }
         // 200 with same version -> returns nil.
         do {
-            let body = #"{"tag_name":"v1.0.0","assets":[{"name":"PixelCap-1.0.0.zip","browser_download_url":"https://github.com/PixelCap-1.0.0.zip"},{"name":"PixelCap-1.0.0.zip.sig","browser_download_url":"https://github.com/PixelCap-1.0.0.zip.sig"}]}"#
+            let body = #"{"tag_name":"v1.0.0","assets":[{"name":"PixelCap-1.0.0.zip","browser_download_url":"https://github.com/owner/pixelcap/releases/download/v1.0.0/PixelCap-1.0.0.zip"},{"name":"PixelCap-1.0.0.zip.sig","browser_download_url":"https://github.com/owner/pixelcap/releases/download/v1.0.0/PixelCap-1.0.0.zip.sig"}]}"#
             let srv = try await OneShotHTTPServer(status: 200, body: body)
             defer { srv.stop() }
-            let updater = Updater(feed: URL(string: "http://127.0.0.1:\(srv.port)/latest")!, publicKey: pub, current: v100)
+            let updater = Updater(feed: localFeed(srv.port), publicKey: pub, current: v100)
             #expect(try await updater.check() == nil)
         }
         // 200 with newer version -> returns Release.
         do {
-            let body = #"{"tag_name":"v1.2.0","assets":[{"name":"PixelCap-1.2.0.zip","browser_download_url":"https://github.com/PixelCap-1.2.0.zip"},{"name":"PixelCap-1.2.0.zip.sig","browser_download_url":"https://github.com/PixelCap-1.2.0.zip.sig"}]}"#
+            let body = #"{"tag_name":"v1.2.0","assets":[{"name":"PixelCap-1.2.0.zip","browser_download_url":"https://github.com/owner/pixelcap/releases/download/v1.2.0/PixelCap-1.2.0.zip"},{"name":"PixelCap-1.2.0.zip.sig","browser_download_url":"https://github.com/owner/pixelcap/releases/download/v1.2.0/PixelCap-1.2.0.zip.sig"}]}"#
             let srv = try await OneShotHTTPServer(status: 200, body: body)
             defer { srv.stop() }
-            let updater = Updater(feed: URL(string: "http://127.0.0.1:\(srv.port)/latest")!, publicKey: pub, current: v100)
+            let updater = Updater(feed: localFeed(srv.port), publicKey: pub, current: v100)
             let release = try #require(try await updater.check())
             #expect(release.version == AppVersion("1.2.0"))
+        }
+        // 302 redirect to a non-GitHub host -> cancelled by RedirectGuard.
+        do {
+            let srv = try await OneShotHTTPServer(status: 302, body: "", headers: ["Location: https://evil.example/payload"])
+            defer { srv.stop() }
+            let updater = Updater(feed: localFeed(srv.port), publicKey: pub, current: v100)
+            do {
+                _ = try await updater.check()
+                Issue.record("expected redirect to non-GitHub host to cancel")
+            } catch let error as URLError {
+                #expect(error.code == .cancelled)
+            }
         }
     }
 
@@ -447,6 +491,18 @@ struct BackendProductTests {
         try run("/usr/bin/ditto", "-c", "-k", "--keepParent", sameApp.path, sameZip.path)
         await #expect(throws: Updater.Failure.self) {
             try await updater.install(try signFile(sameZip, version: "1.0.0"), over: installed)
+        }
+
+        // 4. Validly signed zip whose PixelCap.app is a symlink -> rejected before codesign/swap.
+        let realNew = try makeApp("1.1.0", in: "realNew")
+        let symlinkStage = folder.appending(path: "symlinkStage")
+        try files.createDirectory(at: symlinkStage, withIntermediateDirectories: true)
+        let symlinkApp = symlinkStage.appending(path: "PixelCap.app")
+        try files.createSymbolicLink(at: symlinkApp, withDestinationURL: realNew)
+        let symlinkZip = folder.appending(path: "symlink.zip")
+        try run("/usr/bin/ditto", "-c", "-k", symlinkStage.path, symlinkZip.path)
+        await #expect(throws: Updater.Failure.badApp) {
+            try await updater.install(try signFile(symlinkZip, version: "1.1.0"), over: installed)
         }
 
         // Verify original installed app is completely intact at 1.0.0.
