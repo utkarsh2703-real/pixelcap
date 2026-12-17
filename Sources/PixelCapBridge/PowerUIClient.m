@@ -50,7 +50,8 @@ static id client(void) {
             }
         }
         @try {
-            id made = ((id(*)(id, SEL, id))objc_msgSend)([cls alloc], sel_registerName("initWithClientName:"), @"PixelCap");
+            // Transfer alloc's +1 ownership to initWithClientName: and take back its +1 return so ARC won't double-free on nil.
+            id made = (__bridge_transfer id)((void *(*)(void *, SEL, id))objc_msgSend)((__bridge_retained void *)[cls alloc], sel_registerName("initWithClientName:"), @"PixelCap");
             if (!made || !((BOOL(*)(id, SEL))objc_msgSend)(made, sel_registerName("isMCLSupported"))) {
                 gProblem = @"this Mac doesn't support a charge limit";
                 return;
