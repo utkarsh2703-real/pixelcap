@@ -745,8 +745,9 @@ struct BackendAlgorithmTests {
         #expect(AppVersion("1.0.0 ") == nil)
 
         // File URLs rejected in GitHub release JSON (must be https).
+        let feed = URL(string: "https://api.github.com/repos/owner/pixelcap/releases/latest")!
         let fileReply = Data(#"{"tag_name":"v2.0.0","assets":[{"name":"PixelCap-2.0.0.zip","browser_download_url":"file:///tmp/a.zip"},{"name":"PixelCap-2.0.0.zip.sig","browser_download_url":"file:///tmp/a.zip.sig"}]}"#.utf8)
-        #expect(Release(github: fileReply) == nil)
+        #expect(Release(github: fileReply, feed: feed) == nil)
 
         // Valid signature over empty archive vs wrong-length public key.
         let key = Curve25519.Signing.PrivateKey()

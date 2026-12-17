@@ -29,16 +29,58 @@ public struct Release: Equatable, Sendable {
         self.signature = signature
     }
 
+    /// Extracts `(owner, repo)` from a GitHub latest-release feed URL.
+    public static func repository(from feed: URL) -> (owner: String, repo: String)? {
+        let parts = feed.pathComponents
+        guard parts.count == 6,
+              parts[0] == "/", parts[1] == "repos", parts[4] == "releases", parts[5] == "latest",
+              !parts[2].isEmpty, !parts[3].isEmpty,
+              parts[2] != ".", parts[2] != "..",
+              parts[3] != ".", parts[3] != ".."
+        else { return nil }
+        return (parts[2], parts[3])
+    }
+
+    /// Whether an updater redirect target is on GitHub over HTTPS.
+    public static func isAllowedRedirect(_ url: URL) -> Bool {
+        guard url.scheme?.lowercased() == "https",
+              url.user == nil, url.password == nil,
+              url.port == nil || url.port == 443,
+              let host = url.host()?.lowercased()
+        else { return false }
+        if host == "github.com" || host == "api.github.com" { return true }
+        let suffix = ".githubusercontent.com"
+        guard host.hasSuffix(suffix) else { return false }
+        let prefix = host.dropLast(suffix.count)
+        return !prefix.isEmpty && !prefix.hasPrefix(".") && !prefix.hasSuffix(".")
+    }
+
     /// Reads GitHub's "latest release" reply. Nil if it isn't one we can install.
-    public init?(github data: Data) {
+    public init?(github data: Data, feed: URL) {
         struct Reply: Decodable {
             struct Asset: Decodable { var name: String; var browser_download_url: URL }
             var tag_name: String
             var assets: [Asset]
         }
-        guard let reply = try? JSONDecoder().decode(Reply.self, from: data), let version = AppVersion(reply.tag_name) else { return nil }
+        guard let (owner, repo) = Self.repository(from: feed),
+              let reply = try? JSONDecoder().decode(Reply.self, from: data),
+              let version = AppVersion(reply.tag_name)
+        else { return nil }
         func link(_ name: String) -> URL? {
-            reply.assets.first { $0.name == name && $0.browser_download_url.scheme == "https" && $0.browser_download_url.host() == "github.com" }?.browser_download_url
+            reply.assets.first { asset in
+                let url = asset.browser_download_url
+                let parts = url.pathComponents
+                return asset.name == name
+                    && url.scheme?.lowercased() == "https"
+                    && url.host()?.lowercased() == "github.com"
+                    && url.port == nil && url.user == nil && url.password == nil
+                    && parts.count > 5
+                    && !parts.contains(".") && !parts.contains("..")
+                    && parts[0] == "/"
+                    && parts[1].lowercased() == owner.lowercased()
+                    && parts[2].lowercased() == repo.lowercased()
+                    && parts[3] == "releases" && parts[4] == "download"
+            }?.browser_download_url
         }
         guard let archive = link("PixelCap-\(version).zip"), let signature = link("PixelCap-\(version).zip.sig") else { return nil }
         self.init(version: version, archive: archive, signature: signature)
