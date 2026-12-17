@@ -25,6 +25,46 @@ import Testing
         #expect(stores.loadHistory().days == history.days)
     }
 
+    @Test func storesRejectsOversizedAndNonRegularFiles() throws {
+        let files = FileManager.default
+        let stores = temporaryStores()
+        defer { try? files.removeItem(at: stores.folder) }
+        try files.createDirectory(at: stores.folder, withIntermediateDirectories: true)
+
+        let custom = try Settings(mode: .manual, manualLimit: 90)
+        let encodedSettings = try JSONEncoder().encode(custom)
+        let settingsURL = stores.folder.appending(path: "settings.json")
+        let historyURL = stores.folder.appending(path: "history.json")
+
+        // Exact limit succeeds; one byte over falls back to defaults.
+        let exactSettings = encodedSettings + Data(repeating: 0x20, count: Stores.Limit.settings - encodedSettings.count)
+        try exactSettings.write(to: settingsURL)
+        #expect(stores.loadSettings() == custom)
+        try (exactSettings + Data([0x20])).write(to: settingsURL)
+        #expect(stores.loadSettings() == .defaults)
+
+        var history = UsageHistory()
+        history.record(percent: 80, onAC: false, at: .now, calendar: .current)
+        let encodedHistory = try JSONEncoder().encode(history)
+        try (encodedHistory + Data(repeating: 0x20, count: Stores.Limit.history - encodedHistory.count + 1)).write(to: historyURL)
+        #expect(stores.loadHistory() == UsageHistory())
+
+        // Symlinks, directories, and FIFOs are rejected and load defaults without hanging.
+        let realTarget = stores.folder.appending(path: "real-settings.json")
+        try encodedSettings.write(to: realTarget)
+        try files.removeItem(at: settingsURL)
+        try files.createSymbolicLink(at: settingsURL, withDestinationURL: realTarget)
+        #expect(stores.loadSettings() == .defaults)
+
+        try files.removeItem(at: settingsURL)
+        try files.createDirectory(at: settingsURL, withIntermediateDirectories: true)
+        #expect(stores.loadSettings() == .defaults)
+
+        try files.removeItem(at: settingsURL)
+        #expect(mkfifo(settingsURL.path, 0o600) == 0)
+        #expect(stores.loadSettings() == .defaults)
+    }
+
     private final class FakeLimiter: ChargeLimiting, @unchecked Sendable {
         var state = LimiterState(limit: 80, limitOn: true, optimizedOn: false)
         func read() -> LimiterState { state }
