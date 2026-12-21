@@ -19,6 +19,10 @@ else
   echo "PixelCap.app not found in /Applications or $HOME/Applications."
   echo "Turn the limit off in System Settings > Battery > (i) next to Charging."
   echo "PixelCap may have turned off Optimized Battery Charging: check it there too."
+  if [[ -e "/Library/PrivilegedHelperTools/com.pixelcap.helper" || -L "/Library/PrivilegedHelperTools/com.pixelcap.helper" || -e "/Library/LaunchDaemons/com.pixelcap.helper.plist" || -L "/Library/LaunchDaemons/com.pixelcap.helper.plist" ]]; then
+    echo "The helper is still installed. Remove it with:"
+    echo "  sudo launchctl bootout system/com.pixelcap.helper; sudo rm -f /Library/LaunchDaemons/com.pixelcap.helper.plist /Library/PrivilegedHelperTools/com.pixelcap.helper"
+  fi
   echo "Now drag this to the Trash:"
 fi
 echo "  $HOME/Library/Application Support/PixelCap"

@@ -3,7 +3,7 @@
 A pixel-art menu bar app that looks after your MacBook's battery. It keeps the charge limit at 80%, learns when you spend long stretches away from the charger, and raises the limit ahead of them.
 
 - **AUTO** picks a limit from 80% to 100% and tells you why. It stays at 80% until it has seen 10 weekdays (or 4 weekend days).
-- **MANUAL** uses the limit you choose: 80, 85, 90, 95 or 100%.
+- **MANUAL** uses the limit you choose: 10% to 100% in steps of 5. Limits below 80% work on macOS 27 only and use a small root helper, installed once after macOS asks for your admin password (because macOS's own setting stops at 80%).
 - **OFF** hands charging back to macOS.
 - **TOP UP TO 100%** charges fully once, then goes back to your limit.
 
@@ -33,15 +33,15 @@ When there's a new version, an **UPDATE** button appears at the top of the panel
 
 Choose **OFF** in PixelCap first. Dragging the app to the Trash while a limit is on leaves that limit in place. Then quit PixelCap and trash it.
 
-From the source folder, `Scripts/uninstall.sh` restores charging and lists what to trash.
+From the source folder, `Scripts/uninstall.sh` restores charging, removes the helper if it was installed, and lists what to trash.
 
-If PixelCap is already gone, turn the limit off in System Settings > Battery > (i) next to Charging.
+If PixelCap is already gone, turn the limit off in System Settings > Battery > (i) next to Charging; `Scripts/uninstall.sh` also prints the command to remove the helper if it's still there.
 
 ## Good to know
 
 - macOS enforces the limit, so it holds while PixelCap is closed. Quitting leaves it at 80% (AUTO) or your chosen value (MANUAL).
 - PixelCap turns off Apple's Optimized Battery Charging while it's in control, because the two would compete. OFF restores it.
-- macOS may charge to 100% now and then to recalibrate, and may drain down to a lower limit while plugged in.
+- macOS may charge to 100% now and then to recalibrate. While plugged in, it drains down to a lower limit and may take a few minutes to apply a new limit below 80%.
 - PixelCap uses a private macOS interface. If an update changes it, PixelCap shows `UNSUPPORTED MACOS VERSION` and changes nothing.
 
 ## Build
