@@ -626,6 +626,7 @@ struct BackendProductTests {
         private var _helperSetError: String?
         private var _installResult: HelperInstallResult = .installed
         private var _installCalls = 0
+        private var _prompts = 0
         private var _installGate: DispatchSemaphore?
         private var _installEntered: DispatchSemaphore?
 
@@ -646,6 +647,8 @@ struct BackendProductTests {
         var state: LimiterState { lock.withLock { _state } }
         var log: [String] { lock.withLock { _log } }
         var installCalls: Int { lock.withLock { _installCalls } }
+        /// Installs that got as far as the password window.
+        var prompts: Int { lock.withLock { _prompts } }
         var helperStatus: HelperStatus {
             get { lock.withLock { _helperStatus } }
             set { lock.withLock { _helperStatus = newValue } }
@@ -680,7 +683,7 @@ struct BackendProductTests {
                     }
                 },
                 remove: { self.lock.withLock { self._log.append("helper.remove") } },
-                install: {
+                install: { stillWanted in
                     let (gate, entered): (DispatchSemaphore?, DispatchSemaphore?) = self.lock.withLock {
                         self._installCalls += 1
                         self._log.append("helper.install")
@@ -688,7 +691,9 @@ struct BackendProductTests {
                     }
                     entered?.signal()
                     gate?.wait()
+                    guard DispatchQueue.main.sync(execute: { stillWanted() }) else { return .cancelled }
                     return self.lock.withLock {
+                        self._prompts += 1
                         if self._installResult == .installed {
                             self._helperStatus = .ready
                         }
@@ -1086,8 +1091,46 @@ struct BackendProductTests {
         gate.signal()
         try await Task.sleep(for: .milliseconds(100))
         #expect(rig.installCalls == 1)
+        #expect(rig.prompts == 0, "no password window for a request the owner dropped")
         #expect(model.problem == nil)
         #expect(model.settings.manualLimit == 80)
+    }
+
+    @Test @MainActor func installerAsksAgainJustBeforeThePasswordWindow() throws {
+        let app = FileManager.default.temporaryDirectory.appending(path: "PixelCapAsk-\(UUID().uuidString).app")
+        defer { try? FileManager.default.removeItem(at: app) }
+        try FileManager.default.createDirectory(at: app.appending(path: "Contents"), withIntermediateDirectories: true)
+        let info = try PropertyListSerialization.data(fromPropertyList: ["PixelCapHelperSHA256": "0"], format: .xml, options: 0)
+        try info.write(to: app.appending(path: "Contents/Info.plist"))
+        let bundle = try #require(Bundle(url: app))
+
+        // A fake installer: nothing here can show a password window.
+        var runs = 0
+        func install(wanted: Bool) -> HelperInstallResult {
+            HelperInstaller.install(bundle: bundle, stillWanted: { wanted },
+                                    runScript: { _ in runs += 1; return .installed }, verifyStatus: { .ready })
+        }
+        #expect(install(wanted: false) == .cancelled)
+        #expect(runs == 0)
+        #expect(install(wanted: true) == .installed)
+        #expect(runs == 1)
+    }
+
+    @Test @MainActor func aSavedLowLimitTheMacCannotSetStepsBackUpWithoutAPassword() async throws {
+        let stores = temporaryStores()
+        defer { try? FileManager.default.removeItem(at: stores.folder) }
+        try stores.save(try Settings(mode: .manual, manualLimit: 50))
+        let rig = FakeLowLimitRig(majorVersion: 26, helperStatus: .missing)
+        let model = AppModel(stores: stores, limiter: rig.limiter, helper: rig.helper)
+        model.select(.manual)
+        await waitUntil { model.problem == .limitNotSet }
+
+        model.stepManualLimit(-1)
+        #expect(model.settings.manualLimit == 50)
+        model.stepManualLimit(1)
+        #expect(model.settings.manualLimit == 80)
+        await waitUntil { model.problem == nil }
+        #expect(rig.installCalls == 0 && model.limitAwaitingHelper == nil)
     }
 
     @Test func restoreWithAndWithoutHelper() throws {
@@ -1342,7 +1385,7 @@ struct BackendProductTests {
         let symlinkSource = root.appending(path: "symlink-helper")
         try files.createSymbolicLink(at: symlinkSource, withDestinationURL: goodSource)
         // Without the hash written at build time, it gives up before asking for a password.
-        #expect(HelperInstaller.install(bundle: Bundle(for: MockLimiter.self), verifyStatus: { .missing }) == .failed("no helper hash in this build"))
+        #expect(HelperInstaller.install(bundle: Bundle(for: MockLimiter.self), stillWanted: { true }, verifyStatus: { .missing }) == .failed("no helper hash in this build"))
 
         func runSh(_ script: String, _ args: [String]) throws -> (status: Int32, stderr: String) {
             let p = Process()

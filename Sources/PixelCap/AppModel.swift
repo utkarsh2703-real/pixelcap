@@ -173,8 +173,11 @@ final class AppModel: ObservableObject {
               let index = Settings.validLimits.firstIndex(of: settings.manualLimit),
               Settings.validLimits.indices.contains(index + direction)
         else { return }
-        let next = Settings.validLimits[index + direction]
-        if direction < 0, next < minimumManualLimit { return }
+        var next = Settings.validLimits[index + direction]
+        if next < minimumManualLimit {
+            guard direction > 0 else { return }
+            next = minimumManualLimit // a saved limit this Mac can't set
+        }
         if next < LimitPlanner.baseLimit {
             guard let helper else { return }
             applyLowManualLimit(next, helper: helper)
@@ -206,10 +209,10 @@ final class AppModel: ObservableObject {
             guard ready || mayInstall else {
                 return DispatchQueue.main.async {
                     self.installingHelper = false
-                    if self.settings.mode == .manual, self.settings.topUp == nil { self.limitAwaitingHelper = next }
+                    if request == self.lowLimitRequest, self.settings.topUp == nil { self.limitAwaitingHelper = next }
                 }
             }
-            let result = ready ? .installed : helper.install()
+            let result = ready ? .installed : helper.install { request == self.lowLimitRequest && !self.quitting }
             DispatchQueue.main.async {
                 self.installingHelper = false
                 guard !self.quitting, request == self.lowLimitRequest else { return }
