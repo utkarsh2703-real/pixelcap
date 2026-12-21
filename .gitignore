@@ -3,3 +3,11 @@ dist/
 .DS_Store
 graphify-out/
 Reports/
+
+# Internal documents and design sources, kept on the owner's Mac.
+# Only the design files the tests and icon script read are tracked.
+/CLAUDE.md
+/FRONTEND_CONTRACT.md
+/RELEASING.md
+/.claude/
+/Design/
