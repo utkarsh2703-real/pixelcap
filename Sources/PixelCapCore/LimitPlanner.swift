@@ -48,7 +48,7 @@ public struct Insight: Equatable, Sendable {
 /// Picks a limit from how much battery was used away from the charger at this
 /// time on similar days.
 public enum LimitPlanner {
-    static let baseLimit = 80
+    public static let baseLimit = 80
     /// A stretch that uses more than this needs a limit above 80%.
     public static let comfortableDrop = baseLimit - reserve
     public static let reserve = 20

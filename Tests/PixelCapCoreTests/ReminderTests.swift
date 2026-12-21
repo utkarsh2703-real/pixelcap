@@ -36,6 +36,10 @@ private func remind(_ percent: Int, onAC: Bool = false, reason: Plan.Reason = .b
     // Plugging in wouldn't charge past a manual limit.
     #expect(remind(79, target: 80) != nil)
     #expect(remind(80, target: 80) == nil)
+    #expect(remind(49, target: 50) != nil)
+    #expect(remind(50, target: 50) == nil)
+    #expect(remind(9, target: 10) != nil)
+    #expect(remind(10, target: 10) == nil)
 }
 
 @Test func remindsAtMostOnceInTwelveHours() {
