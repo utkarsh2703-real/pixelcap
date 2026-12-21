@@ -37,6 +37,8 @@ struct PanelState {
     var findingsDate: Date? = nil
     var findingsCalendar: Calendar? = nil
     var minimumManualLimit: Int = LimitPlanner.baseLimit
+    /// Explaining the password before macOS asks for it.
+    var explainingHelper = false
 
     var pose: Pose { Pose(battery: battery, temperature: temperature) }
 }
@@ -44,6 +46,7 @@ struct PanelState {
 struct PanelActions {
     var select: (Mode) -> Void = { _ in }
     var step: (Int) -> Void = { _ in }
+    var answerHelper: (Bool) -> Void = { _ in }
     var topUp: () -> Void = {}
     var login: () -> Void = {}
     var reminders: () -> Void = {}
@@ -65,6 +68,7 @@ struct LivePanel: View {
             actions: PanelActions(
                 select: model.select,
                 step: model.stepManualLimit,
+                answerHelper: model.answerHelper,
                 topUp: model.toggleTopUp,
                 login: model.toggleLaunchAtLogin,
                 reminders: model.toggleReminders,
@@ -670,7 +674,7 @@ struct PanelView: View {
                         )
                     }
                 }
-            VStack(spacing: 0) {
+            if state.explainingHelper { helperExplanation } else { VStack(spacing: 0) {
                 readout.padding(.top, 5).frame(height: 77)
                 BatteryMeter(percent: state.battery?.percent, limit: state.limit, glow: glow)
                 note.frame(height: 36)
@@ -682,7 +686,7 @@ struct PanelView: View {
                     .padding(.top, 18)
                     .padding(.bottom, 27)
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, 20) }
         }
         .overlay(alignment: .topTrailing) {
             if menuMounted || menuRevealOverride != nil {
@@ -691,6 +695,21 @@ struct PanelView: View {
                 }
             }
         }
+    }
+
+    private var helperExplanation: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("GOING BELOW 80%").font(Theme.font(14, bold: true)).foregroundStyle(glow.main)
+            Text("MACOS NORMALLY STOPS AT 80%. TO GO LOWER, PIXELCAP ADDS A SMALL HELPER THAT CAN ONLY SET THE CHARGE LIMIT.")
+            Text("MACOS WILL ASK FOR YOUR MAC PASSWORD TO ADD IT. PIXELCAP NEVER SEES THE PASSWORD.")
+            Spacer(minLength: 0)
+            ActionButton(title: "CONTINUE", toppingUp: false, glow: glow) { actions.answerHelper(true) }
+            ActionButton(title: "CANCEL", toppingUp: true, glow: glow) { actions.answerHelper(false) }
+        }
+        .font(Theme.font(12))
+        .foregroundStyle(Theme.text)
+        .padding(EdgeInsets(top: 16, leading: 20, bottom: 27, trailing: 20))
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
     private var header: some View {

@@ -418,6 +418,9 @@ import Testing
         let enough = "80% IS ENOUGH TODAY"
         try write(PanelView(state: state(80, .holding, .auto, 80, enough, time: .afternoon)), to: folder.appending(path: "day.png"), scale: 2)
         try write(PanelView(state: state(80, .holding, .auto, 80, enough, time: .night)), to: folder.appending(path: "night.png"), scale: 2)
+        var asking = state(80, .holding, .manual, 80)
+        asking.explainingHelper = true
+        try write(PanelView(state: asking), to: folder.appending(path: "helper.png"), scale: 2)
         let rows: [[PanelView]] = [[
             PanelView(state: state(62, .charging, .auto, 95, "95% - BUSY FROM 12PM", time: .afternoon)),
             PanelView(state: state(84, .holding, .manual, 85, update: .available("1.0.0"))),

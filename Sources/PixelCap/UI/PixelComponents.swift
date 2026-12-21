@@ -716,6 +716,7 @@ private struct TabSelectionIndicator: View {
 
 /// The main button: a slab with two corners cut off.
 struct ActionButton: View {
+    var title: String?
     var toppingUp: Bool
     var glow: Glow
     var action: () -> Void
@@ -748,10 +749,10 @@ struct ActionButton: View {
                 let active = Motion.RGB.mix(glow.mainRGB, glow.shadeRGB, t: press)
                 let dy = reduceMotion ? 0 : Motion.snap(2 * press)
                 HStack(spacing: 9) {
-                    if !toppingUp { Bolt().frame(width: 13, height: 18) }
+                    if title == nil && !toppingUp { Bolt().frame(width: 13, height: 18) }
                     HStack(alignment: .center, spacing: 3) {
-                        Text(toppingUp ? "CANCEL TOP UP" : "TOP UP TO 100").font(Theme.font(16, bold: true)).fixedSize()
-                        if !toppingUp { PixelArt(rows: PixelNumber.glyphs["%"]!, cell: 2) }
+                        Text(title ?? (toppingUp ? "CANCEL TOP UP" : "TOP UP TO 100")).font(Theme.font(16, bold: true)).fixedSize()
+                        if title == nil && !toppingUp { PixelArt(rows: PixelNumber.glyphs["%"]!, cell: 2) }
                     }
                 }
                 .foregroundStyle(!isEnabled ? Theme.textMuted.opacity(0.6) : outlined ? active : Theme.ink)
@@ -772,7 +773,7 @@ struct ActionButton: View {
                 }
                 .offset(y: dy)
             })
-            .accessibilityLabel(toppingUp ? "Cancel top up" : "Top up to 100%")
+            .accessibilityLabel(title ?? (toppingUp ? "Cancel top up" : "Top up to 100%"))
     }
 }
 

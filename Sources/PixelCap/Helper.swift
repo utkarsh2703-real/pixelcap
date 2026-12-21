@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import PixelCapBridge
 
 enum HelperStatus: Equatable, Sendable {
@@ -82,15 +82,7 @@ struct HelperClient: Sendable {
 enum HelperInstaller {
     static let appleScript = """
     on run argv
-        try
-            do shell script "/bin/sh -c " & quoted form of (item 1 of argv) & " pixelcap-install " & quoted form of (item 2 of argv) & " " & quoted form of (item 3 of argv) with prompt "PixelCap needs permission to install its helper for charge limits below 80%." with administrator privileges
-            return "OK"
-        on error msg number errNum
-            if errNum is -128 then
-                return "CANCELLED"
-            end if
-            error msg number errNum
-        end try
+        do shell script "/bin/sh -c " & quoted form of (item 1 of argv) & " pixelcap-install " & quoted form of (item 2 of argv) & " " & quoted form of (item 3 of argv) with prompt "PixelCap wants to add its helper for charge limits below 80%." with administrator privileges
     end run
     """
 
@@ -207,16 +199,18 @@ enum HelperInstaller {
         bundle.bundleURL.appending(path: "Contents/Helpers/PixelCapHelper")
     }
 
-    static func parseOsascriptResult(exitCode: Int32, stdout: String, stderr: String) -> HelperInstallResult {
-        let trimmedOut = stdout.trimmingCharacters(in: .whitespacesAndNewlines)
-        let trimmedErr = stderr.trimmingCharacters(in: .whitespacesAndNewlines)
-        if exitCode == 0 {
-            if trimmedOut == "OK" { return .installed }
-            if trimmedOut == "CANCELLED" { return .cancelled }
-            return .failed(trimmedOut.isEmpty ? "unexpected installer reply" : trimmedOut)
-        }
-        if trimmedErr.contains("(-128)") { return .cancelled }
-        return .failed(trimmedErr.isEmpty ? "installer exited with status \(exitCode)" : trimmedErr)
+    static func runInstaller(_ arguments: [String], source: String = appleScript) -> HelperInstallResult {
+        let list = NSAppleEventDescriptor.list()
+        for (index, argument) in arguments.enumerated() { list.insert(NSAppleEventDescriptor(string: argument), at: index + 1) }
+        let event = NSAppleEventDescriptor(eventClass: AEEventClass(kCoreEventClass), eventID: AEEventID(kAEOpenApplication),
+                                           targetDescriptor: nil, returnID: AEReturnID(kAutoGenerateReturnID), transactionID: AETransactionID(kAnyTransactionID))
+        event.setParam(list, forKeyword: keyDirectObject)
+        var error: NSDictionary?
+        guard let script = NSAppleScript(source: source) else { return .failed("installer script is broken") }
+        script.executeAppleEvent(event, error: &error)
+        guard let error else { return .installed }
+        if error[NSAppleScript.errorNumber] as? Int == userCanceledErr { return .cancelled }
+        return .failed(error[NSAppleScript.errorMessage] as? String ?? "installer failed")
     }
 
     static func install(
@@ -229,29 +223,10 @@ enum HelperInstaller {
             return .failed("no helper hash in this build")
         }
 
-        let process = Process()
-        process.executableURL = URL(filePath: "/usr/bin/osascript")
-        process.arguments = ["-", installScript, sourceURL.path, hashHex]
-        let stdinPipe = Pipe(), stdoutPipe = Pipe(), stderrPipe = Pipe()
-        process.standardInput = stdinPipe
-        process.standardOutput = stdoutPipe
-        process.standardError = stderrPipe
-        do {
-            try process.run()
-        } catch {
-            return .failed(error.localizedDescription)
-        }
-        stdinPipe.fileHandleForWriting.write(Data(appleScript.utf8))
-        stdinPipe.fileHandleForWriting.closeFile()
-        let outData = stdoutPipe.fileHandleForReading.readDataToEndOfFile()
-        let errData = stderrPipe.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-
-        let result = parseOsascriptResult(
-            exitCode: process.terminationStatus,
-            stdout: String(decoding: outData, as: UTF8.self),
-            stderr: String(decoding: errData, as: UTF8.self)
-        )
+        // Run by PixelCap itself, so the password window names PixelCap and not "osascript".
+        // NSAppleScript is main-thread only.
+        let run = { runInstaller([installScript, sourceURL.path, hashHex]) }
+        let result = Thread.isMainThread ? run() : DispatchQueue.main.sync(execute: run)
         guard result == .installed else { return result }
 
         for attempt in 0..<3 {

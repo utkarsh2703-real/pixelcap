@@ -848,6 +848,18 @@ struct BackendProductTests {
             #expect(model.panel.minimumManualLimit == 10)
 
             model.stepManualLimit(-1)
+            await waitUntil { model.limitAwaitingHelper == 75 }
+            model.answerHelper(false)
+            #expect(!model.panel.explainingHelper && rig.installCalls == 0 && model.settings.manualLimit == 80)
+            model.stepManualLimit(-1)
+            await waitUntil { model.limitAwaitingHelper == 75 }
+            model.select(.auto)
+            #expect(model.limitAwaitingHelper == nil, "changing mode drops the question")
+            model.select(.manual)
+            model.stepManualLimit(-1)
+            await waitUntil { model.limitAwaitingHelper == 75 }
+            #expect(model.panel.explainingHelper && rig.installCalls == 0, "explain before asking for a password")
+            model.answerHelper(true)
             // Wait until background thread enters helper.install.
             await withCheckedContinuation { cont in
                 DispatchQueue.global().async { entered.wait(); cont.resume() }
@@ -879,6 +891,9 @@ struct BackendProductTests {
 
             await waitUntil { model.minimumManualLimit == 10 }
             model.stepManualLimit(-1)
+            await waitUntil { model.limitAwaitingHelper == 75 }
+            #expect(model.panel.explainingHelper && rig.installCalls == 0, "explain before asking for a password")
+            model.answerHelper(true)
             await waitUntil { model.settings.manualLimit == 75 && rig.state.effectiveLimit == 75 }
             #expect(rig.installCalls == 1)
             #expect(model.problem == nil)
@@ -896,6 +911,9 @@ struct BackendProductTests {
 
             await waitUntil { model.minimumManualLimit == 10 }
             model.stepManualLimit(-1)
+            await waitUntil { model.limitAwaitingHelper == 75 }
+            #expect(model.panel.explainingHelper && rig.installCalls == 0, "explain before asking for a password")
+            model.answerHelper(true)
             await waitUntil { rig.installCalls == 1 }
             try? await Task.sleep(for: .milliseconds(50))
             #expect(model.settings.manualLimit == 80)
@@ -915,6 +933,9 @@ struct BackendProductTests {
 
             await waitUntil { model.minimumManualLimit == 10 }
             model.stepManualLimit(-1)
+            await waitUntil { model.limitAwaitingHelper == 75 }
+            #expect(model.panel.explainingHelper && rig.installCalls == 0, "explain before asking for a password")
+            model.answerHelper(true)
             await waitUntil { model.problem == .helperNotInstalled }
             #expect(model.problem?.rawValue == "HELPER NOT INSTALLED")
             #expect(model.settings.manualLimit == 80)
@@ -1244,16 +1265,13 @@ struct BackendProductTests {
         heldLock.withLock { heldMessages.removeAll() }
     }
 
-    @Test func helperInstallerScriptRefusalsAndStagingInTempFolder() throws {
-        // Osascript output parser.
-        #expect(HelperInstaller.parseOsascriptResult(exitCode: 0, stdout: "OK\n", stderr: "") == .installed)
-        #expect(HelperInstaller.parseOsascriptResult(exitCode: 0, stdout: "CANCELLED\n", stderr: "") == .cancelled)
-        #expect(HelperInstaller.parseOsascriptResult(exitCode: 1, stdout: "", stderr: "execution error: User canceled. (-128)") == .cancelled)
-        if case .failed = HelperInstaller.parseOsascriptResult(exitCode: 1, stdout: "", stderr: "permission denied") {
-            // expected
-        } else {
-            Issue.record("expected failed install result")
-        }
+    @Test @MainActor func helperInstallerScriptRefusalsAndStagingInTempFolder() throws {
+        // The same call the installer makes, with a harmless script: arguments arrive intact, and cancelling isn't an error.
+        let check = "on run argv\nif (item 2 of argv) is not \"a b'$(id)\" then error \"mangled\" number 9\nend run"
+        #expect(HelperInstaller.runInstaller(["x", "a b'$(id)"], source: check) == .installed)
+        #expect(HelperInstaller.runInstaller([], source: "error number -128") == .cancelled)
+        #expect(HelperInstaller.runInstaller([], source: "error \"denied\" number 5") == .failed("denied"))
+        #expect(NSAppleScript(source: HelperInstaller.appleScript)?.compileAndReturnError(nil) == true)
 
         let files = FileManager.default
         let root = files.temporaryDirectory.appending(path: "PixelCapScriptTest-\(UUID().uuidString)")
