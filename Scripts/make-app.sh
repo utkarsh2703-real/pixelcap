@@ -7,19 +7,24 @@ version="${1-0.0.0}"
 app="dist/PixelCap.app"
 
 swift build -c release --product PixelCap
-binary="$(swift build -c release --show-bin-path)/PixelCap"
+swift build -c release --product PixelCapHelper
+bin_path="$(swift build -c release --show-bin-path)"
+binary="$bin_path/PixelCap"
+helper="$bin_path/PixelCapHelper"
 Scripts/make-icons.sh
 
 # Or files removed since the last build would stay in the app.
 rm -rf "$app"
-mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/Fonts" "$app/Contents/Resources/Art"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Helpers" "$app/Contents/Resources/Fonts" "$app/Contents/Resources/Art"
 cp "$binary" "$app/Contents/MacOS/PixelCap"
+cp "$helper" "$app/Contents/Helpers/PixelCapHelper"
 cp Resources/Info.plist "$app/Contents/Info.plist"
 cp Resources/Fonts/*.ttf "$app/Contents/Resources/Fonts/"
 cp Resources/Art/*.png "$app/Contents/Resources/Art/"
 cp Resources/OFL.txt LICENSE dist/AppIcon.icns "$app/Contents/Resources/"
 plutil -replace CFBundleShortVersionString -string "$version" "$app/Contents/Info.plist"
 plutil -replace CFBundleVersion -string "$version" "$app/Contents/Info.plist"
+codesign --force --sign - "$app/Contents/Helpers/PixelCapHelper"
 codesign --force --sign - "$app"
-codesign --verify --strict "$app"
+codesign --verify --strict --deep "$app"
 echo "Built $app ($version)"

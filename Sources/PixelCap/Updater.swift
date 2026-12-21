@@ -59,7 +59,7 @@ struct Updater: Sendable {
               (info?["CFBundleShortVersionString"] as? String).flatMap(AppVersion.init) == release.version,
               release.version > current
         else { throw Failure.badApp }
-        try run("/usr/bin/codesign", "--verify", "--strict", new.path)
+        try run("/usr/bin/codesign", "--verify", "--strict", "--deep", new.path)
 
         try Self.swap(app, with: new, parking: old)
     }
