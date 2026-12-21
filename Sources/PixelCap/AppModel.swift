@@ -30,6 +30,7 @@ final class AppModel: ObservableObject {
     private var nextUpdateCheck = Date.distantPast
     private let stores: Stores
     private let limiter: ChargeLimiting
+    private let helper: HelperClient?
     private let readBattery: () -> BatteryInfo?
     private let version: AppVersion?
     private let notify: (Reminder) -> Void
@@ -40,6 +41,8 @@ final class AppModel: ObservableObject {
     private var lastPlanned = Date.distantPast
     private var lastHealth = Date.distantPast
     private var quitting = false
+    private var installingHelper = false
+    private var pendingHelperLimit: Int?
     private var sceneTimer: Timer?
     private var nextScene: Date?
     private var watch = BatteryWatch()
@@ -47,11 +50,12 @@ final class AppModel: ObservableObject {
     private var confirmed: Int??
     private var limitFailed = false
 
-    init(stores: Stores = .standard, limiter: ChargeLimiting = PowerUILimiter(),
+    init(stores: Stores = .standard, limiter: ChargeLimiting = PowerUILimiter(), helper: HelperClient? = nil,
          readBattery: @escaping () -> BatteryInfo? = BatteryReader.battery, version: AppVersion? = Updater.standard()?.current,
          notify: @escaping (Reminder) -> Void = Notifier.send) {
         self.stores = stores
         self.limiter = limiter
+        self.helper = helper ?? (limiter is PowerUILimiter ? .live : nil)
         self.readBattery = readBattery
         self.version = version
         self.notify = notify
@@ -145,7 +149,13 @@ final class AppModel: ObservableObject {
 
     // MARK: Owner's choices
 
+    var minimumManualLimit: Int {
+        (helper?.isSupported() == true) ? (Settings.validLimits.first ?? 10) : LimitPlanner.baseLimit
+    }
+
     func select(_ mode: Mode) {
+        pendingHelperLimit = nil
+        if problem == .helperNotInstalled { problem = nil }
         settings.mode = mode
         if mode == .off, settings.topUp != nil {
             settings.topUp = nil
@@ -155,11 +165,51 @@ final class AppModel: ObservableObject {
     }
 
     func stepManualLimit(_ direction: Int) {
-        guard let index = Settings.validLimits.firstIndex(of: settings.manualLimit),
+        guard !installingHelper,
+              let index = Settings.validLimits.firstIndex(of: settings.manualLimit),
               Settings.validLimits.indices.contains(index + direction)
         else { return }
-        try? settings.setManualLimit(Settings.validLimits[index + direction])
+        let next = Settings.validLimits[index + direction]
+        if direction < 0, next < minimumManualLimit { return }
+        if next < LimitPlanner.baseLimit {
+            guard let helper else { return }
+            applyLowManualLimit(next, helper: helper)
+            return
+        }
+        pendingHelperLimit = nil
+        try? settings.setManualLimit(next)
         commit()
+    }
+
+    private func applyLowManualLimit(_ next: Int, helper: HelperClient) {
+        guard !installingHelper else { return }
+        installingHelper = true
+        DispatchQueue.global(qos: .userInitiated).async {
+            let result: HelperInstallResult
+            if helper.status() == .ready {
+                result = .installed
+            } else {
+                result = helper.install()
+            }
+            DispatchQueue.main.async {
+                self.installingHelper = false
+                guard !self.quitting else { return }
+                switch result {
+                case .installed:
+                    self.pendingHelperLimit = nil
+                    guard self.settings.mode == .manual, self.settings.topUp == nil else { return }
+                    self.problem = nil
+                    try? self.settings.setManualLimit(next)
+                    self.commit()
+                case .cancelled:
+                    self.pendingHelperLimit = nil
+                    if self.problem == .helperNotInstalled { self.problem = nil }
+                case .failed:
+                    self.pendingHelperLimit = next
+                    self.problem = .helperNotInstalled
+                }
+            }
+        }
     }
 
     func toggleTopUp() {
@@ -197,6 +247,16 @@ final class AppModel: ObservableObject {
     func retry() {
         if problem == .update { return installUpdate() }
         if problem == .reminders { return toggleReminders() }
+        if problem == .helperNotInstalled {
+            guard let helper, helper.isSupported(), settings.mode == .manual, settings.topUp == nil else {
+                problem = nil
+                return
+            }
+            let target = pendingHelperLimit ?? 75
+            problem = nil
+            applyLowManualLimit(target, helper: helper)
+            return
+        }
         problem = nil
         commit()
     }
@@ -389,7 +449,8 @@ final class AppModel: ObservableObject {
             sceneTime: sceneTime,
             insight: insight,
             charts: charts,
-            update: updating ? .installing : update.map { .available("\($0.version)") }
+            update: updating ? .installing : update.map { .available("\($0.version)") },
+            minimumManualLimit: minimumManualLimit
         )
     }
 }
