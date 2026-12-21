@@ -42,6 +42,8 @@ final class AppModel: ObservableObject {
     private var lastHealth = Date.distantPast
     private var quitting = false
     private var installingHelper = false
+    /// Goes up when the owner changes mode or tops up, so an older request below 80% is dropped.
+    private var lowLimitRequest = 0
     /// The limit waiting for the owner's OK, while the panel explains the password.
     @Published private(set) var limitAwaitingHelper: Int?
     /// 80 until macOS is known to allow less. Asked off the main thread, as it can block.
@@ -154,6 +156,7 @@ final class AppModel: ObservableObject {
     // MARK: Owner's choices
 
     func select(_ mode: Mode) {
+        lowLimitRequest += 1
         pendingHelperLimit = nil
         limitAwaitingHelper = nil
         if problem == .helperNotInstalled { problem = nil }
@@ -193,8 +196,13 @@ final class AppModel: ObservableObject {
     private func applyLowManualLimit(_ next: Int, helper: HelperClient, mayInstall: Bool = false) {
         guard !installingHelper else { return }
         installingHelper = true
+        let request = lowLimitRequest
         DispatchQueue.global(qos: .userInitiated).async {
             let ready = helper.status() == .ready
+            // The owner may have changed mode since: then don't ask for a password.
+            guard DispatchQueue.main.sync(execute: { request == self.lowLimitRequest && !self.quitting }) else {
+                return DispatchQueue.main.async { self.installingHelper = false }
+            }
             guard ready || mayInstall else {
                 return DispatchQueue.main.async {
                     self.installingHelper = false
@@ -204,7 +212,7 @@ final class AppModel: ObservableObject {
             let result = ready ? .installed : helper.install()
             DispatchQueue.main.async {
                 self.installingHelper = false
-                guard !self.quitting else { return }
+                guard !self.quitting, request == self.lowLimitRequest else { return }
                 switch result {
                 case .installed:
                     self.pendingHelperLimit = nil
@@ -224,6 +232,8 @@ final class AppModel: ObservableObject {
     }
 
     func toggleTopUp() {
+        lowLimitRequest += 1
+        limitAwaitingHelper = nil
         settings.topUp = settings.topUp == nil ? TopUp() : nil
         emit(settings.topUp == nil ? .topUpCancelled : .topUpStarted)
         commit()
@@ -396,7 +406,7 @@ final class AppModel: ObservableObject {
         queue.async {
             let lowest = helper?.isSupported() == true ? Settings.validLimits[0] : LimitPlanner.baseLimit
             var failure: PanelState.Problem?
-            if limiter is PowerUILimiter, PowerUILimiter.unsupportedReason() != nil {
+            if let power = limiter as? PowerUILimiter, PowerUILimiter.unsupportedReason(power.backend) != nil {
                 failure = .unsupported
             } else {
                 let saved = DispatchQueue.main.sync { self.settings.savedOptimizedCharging }

@@ -1033,6 +1033,63 @@ struct BackendProductTests {
         }
     }
 
+    @Test @MainActor func changingModeDropsARequestBelow80() async throws {
+        let stores = temporaryStores()
+        defer { try? FileManager.default.removeItem(at: stores.folder) }
+        let rig = FakeLowLimitRig(helperStatus: .missing)
+        let model = AppModel(stores: stores, limiter: rig.limiter, helper: rig.helper)
+        model.select(.manual)
+        await waitUntil { model.minimumManualLimit == 10 }
+
+        func ask() async {
+            // A dropped request can take a moment to clear, and presses are ignored until then.
+            await waitUntil {
+                if model.limitAwaitingHelper == nil { model.stepManualLimit(-1) }
+                return model.limitAwaitingHelper == 75
+            }
+            #expect(model.limitAwaitingHelper == 75)
+        }
+
+        // CONTINUE, then a change of mind before the password window: it never appears.
+        let changes: [@MainActor () -> Void] = [
+            { model.select(.off) },
+            { model.select(.off); model.select(.manual) },
+            { model.toggleTopUp(); model.toggleTopUp() },
+        ]
+        for change in changes {
+            model.select(.manual)
+            await ask()
+            model.answerHelper(true)
+            change()
+            try await Task.sleep(for: .milliseconds(100))
+            #expect(rig.installCalls == 0)
+            #expect(model.settings.manualLimit == 80)
+        }
+
+        // Starting a top up also takes the question away.
+        await ask()
+        model.toggleTopUp()
+        #expect(model.limitAwaitingHelper == nil)
+        model.toggleTopUp()
+
+        // A late failure doesn't bring back an old error.
+        let gate = DispatchSemaphore(value: 0), entered = DispatchSemaphore(value: 0)
+        rig.setInstallGate(gate, entered: entered)
+        rig.installResult = .failed("late")
+        await ask()
+        model.answerHelper(true)
+        let started = await withCheckedContinuation { cont in
+            DispatchQueue.global().async { cont.resume(returning: entered.wait(timeout: .now() + 5) == .success) }
+        }
+        #expect(started)
+        model.select(.auto)
+        gate.signal()
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(rig.installCalls == 1)
+        #expect(model.problem == nil)
+        #expect(model.settings.manualLimit == 80)
+    }
+
     @Test func restoreWithAndWithoutHelper() throws {
         // Without helper: no helper message, exit 0.
         do {
