@@ -14,7 +14,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var problem: PanelState.Problem?
     @Published private(set) var launchAtLogin = false
 
-    // For the frontend; see FRONTEND_CONTRACT.md.
+    // For the frontend.
     @Published private(set) var findings: UsageFindings
     @Published private(set) var learning: LearningProgress
     @Published private(set) var sceneTime = SceneTime(at: .now, calendar: .autoupdatingCurrent)
