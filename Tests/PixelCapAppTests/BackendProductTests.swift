@@ -843,6 +843,7 @@ struct BackendProductTests {
             let model = AppModel(stores: stores, limiter: rig.limiter, helper: rig.helper)
             model.select(.manual)
             await waitUntil { rig.state.effectiveLimit == 80 }
+            await waitUntil { model.minimumManualLimit == 10 }
             #expect(model.minimumManualLimit == 10)
             #expect(model.panel.minimumManualLimit == 10)
 
@@ -876,6 +877,7 @@ struct BackendProductTests {
             model.select(.manual)
             await waitUntil { rig.state.effectiveLimit == 80 }
 
+            await waitUntil { model.minimumManualLimit == 10 }
             model.stepManualLimit(-1)
             await waitUntil { model.settings.manualLimit == 75 && rig.state.effectiveLimit == 75 }
             #expect(rig.installCalls == 1)
@@ -892,6 +894,7 @@ struct BackendProductTests {
             model.select(.manual)
             await waitUntil { rig.state.effectiveLimit == 80 }
 
+            await waitUntil { model.minimumManualLimit == 10 }
             model.stepManualLimit(-1)
             await waitUntil { rig.installCalls == 1 }
             try? await Task.sleep(for: .milliseconds(50))
@@ -910,6 +913,7 @@ struct BackendProductTests {
             model.select(.manual)
             await waitUntil { rig.state.effectiveLimit == 80 }
 
+            await waitUntil { model.minimumManualLimit == 10 }
             model.stepManualLimit(-1)
             await waitUntil { model.problem == .helperNotInstalled }
             #expect(model.problem?.rawValue == "HELPER NOT INSTALLED")
@@ -1068,7 +1072,7 @@ struct BackendProductTests {
             #expect(joined.contains("/Library/PrivilegedHelperTools/com.pixelcap.helper"))
         }
 
-        // Restoring charging fails: reports failure as today and does not attempt helper removal.
+        // Restoring charging fails: reports failure, keeps the helper and says how to remove it.
         do {
             let stores = temporaryStores()
             defer { try? FileManager.default.removeItem(at: stores.folder) }
@@ -1085,6 +1089,7 @@ struct BackendProductTests {
             #expect(code == 1)
             #expect(!removed)
             #expect(output.first?.hasPrefix("Couldn't restore normal charging:") == true)
+            #expect(output.contains("  \(HelperClient.manualRemovalCommand)"), "the owner must be told the helper is still there")
         }
     }
 
@@ -1257,13 +1262,12 @@ struct BackendProductTests {
 
         let goodSource = root.appending(path: "PixelCapHelper")
         try Data("#!/bin/sh\necho fake-helper\n".utf8).write(to: goodSource)
-        let goodHash = try HelperInstaller.sha256OfRegularFile(at: goodSource)
-        #expect(goodHash.count == 64)
+        let goodHash = SHA256.hash(data: try Data(contentsOf: goodSource)).map { String(format: "%02x", $0) }.joined()
 
         let symlinkSource = root.appending(path: "symlink-helper")
         try files.createSymbolicLink(at: symlinkSource, withDestinationURL: goodSource)
-        #expect(throws: HelperInstaller.HashError.unreadable) { _ = try HelperInstaller.sha256OfRegularFile(at: symlinkSource) }
-        #expect(throws: HelperInstaller.HashError.notRegularFile) { _ = try HelperInstaller.sha256OfRegularFile(at: root) }
+        // Without the hash written at build time, it gives up before asking for a password.
+        #expect(HelperInstaller.install(bundle: Bundle(for: MockLimiter.self), verifyStatus: { .missing }) == .failed("no helper hash in this build"))
 
         func runSh(_ script: String, _ args: [String]) throws -> (status: Int32, stderr: String) {
             let p = Process()
@@ -1356,9 +1360,11 @@ struct BackendProductTests {
         ])
 
         // Bootstrap failure rolls back both files and cleans up staging dir (nothing half-installed).
+        try files.removeItem(at: launchctlLog)
         try Data("1".utf8).write(to: failFlag)
         let failRun = try runSh(relocated, [goodSource.path, goodHash])
         #expect(failRun.status != 0)
+        #expect(try String(contentsOf: launchctlLog, encoding: .utf8).split(separator: "\n").filter { $0.hasPrefix("bootstrap") }.count == 5)
         #expect(!files.fileExists(atPath: installedHelper.path))
         #expect(!files.fileExists(atPath: installedPlist.path))
         #expect((try? files.contentsOfDirectory(atPath: helperDir.path))?.isEmpty == true)

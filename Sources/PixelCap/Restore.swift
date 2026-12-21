@@ -29,6 +29,10 @@ enum Restore {
         } catch {
             write("Couldn't restore normal charging: \(error.localizedDescription)")
             write("Turn the limit off in System Settings > Battery > (i) next to Charging.")
+            if isInstalled() {
+                write("The helper is still installed. Remove it by running:")
+                write("  \(HelperClient.manualRemovalCommand)")
+            }
             return 1
         }
 
