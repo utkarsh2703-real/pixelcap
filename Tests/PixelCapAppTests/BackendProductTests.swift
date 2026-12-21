@@ -1597,7 +1597,9 @@ struct BackendProductTests {
             try FileManager.default.createDirectory(at: v012.folder, withIntermediateDirectories: true)
             let legacyJSON = #"{"version":1,"mode":"auto","manualLimit":80,"savedOptimizedCharging":true,"reminders":false,"milestones":["weekdaysReady"],"lastVersion":"0.12.0"}"#
             try Data(legacyJSON.utf8).write(to: v012.folder.appending(path: "settings.json"))
-            let legacyModel = AppModel(stores: v012, limiter: rig.limiter, helper: rig.helper)
+            // GitHub's test Mac has no battery, so give it one.
+            let legacyModel = AppModel(stores: v012, limiter: rig.limiter, helper: rig.helper,
+                                       readBattery: { BatteryInfo(percent: 80, onAC: true, isCharging: false) })
             #expect(legacyModel.settings.mode == .auto)
             #expect(legacyModel.settings.manualLimit == 80)
             #expect(legacyModel.settings.lastVersion == "0.12.0")
