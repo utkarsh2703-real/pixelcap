@@ -33,7 +33,7 @@ When there's a new version, an **UPDATE** button appears at the top of the panel
 
 Choose **OFF** in PixelCap first. Dragging the app to the Trash while a limit is on leaves that limit in place. Then quit PixelCap.
 
-If you ever set a limit below 80%, remove the helper before trashing the app. In Terminal, run this and check it says `Helper removed.`:
+If you ever set a limit below 80%, remove the helper before trashing the app. In Terminal, run this (with your own path if PixelCap isn't in Applications) and check it says `Helper removed.`:
 
 ```
 /Applications/PixelCap.app/Contents/MacOS/PixelCap --restore
