@@ -42,6 +42,8 @@ final class AppModel: ObservableObject {
     private var lastHealth = Date.distantPast
     private var quitting = false
     private var installingHelper = false
+    /// The limit waiting for the owner's OK, while the panel explains the password.
+    @Published private(set) var limitAwaitingHelper: Int?
     /// 80 until macOS is known to allow less. Asked off the main thread, as it can block.
     @Published private(set) var minimumManualLimit = LimitPlanner.baseLimit
     private var pendingHelperLimit: Int?
@@ -153,6 +155,7 @@ final class AppModel: ObservableObject {
 
     func select(_ mode: Mode) {
         pendingHelperLimit = nil
+        limitAwaitingHelper = nil
         if problem == .helperNotInstalled { problem = nil }
         settings.mode = mode
         if mode == .off, settings.topUp != nil {
@@ -180,16 +183,25 @@ final class AppModel: ObservableObject {
         commit()
     }
 
-    private func applyLowManualLimit(_ next: Int, helper: HelperClient) {
+    /// The owner's answer to the explanation. Only a yes brings up macOS's password window.
+    func answerHelper(_ agreed: Bool) {
+        guard let next = limitAwaitingHelper else { return }
+        limitAwaitingHelper = nil
+        if agreed, let helper { applyLowManualLimit(next, helper: helper, mayInstall: true) }
+    }
+
+    private func applyLowManualLimit(_ next: Int, helper: HelperClient, mayInstall: Bool = false) {
         guard !installingHelper else { return }
         installingHelper = true
         DispatchQueue.global(qos: .userInitiated).async {
-            let result: HelperInstallResult
-            if helper.status() == .ready {
-                result = .installed
-            } else {
-                result = helper.install()
+            let ready = helper.status() == .ready
+            guard ready || mayInstall else {
+                return DispatchQueue.main.async {
+                    self.installingHelper = false
+                    if self.settings.mode == .manual, self.settings.topUp == nil { self.limitAwaitingHelper = next }
+                }
             }
+            let result = ready ? .installed : helper.install()
             DispatchQueue.main.async {
                 self.installingHelper = false
                 guard !self.quitting else { return }
@@ -253,7 +265,7 @@ final class AppModel: ObservableObject {
             }
             let target = pendingHelperLimit ?? 75
             problem = nil
-            applyLowManualLimit(target, helper: helper)
+            applyLowManualLimit(target, helper: helper, mayInstall: true)
             return
         }
         problem = nil
@@ -453,7 +465,8 @@ final class AppModel: ObservableObject {
             insight: insight,
             charts: charts,
             update: updating ? .installing : update.map { .available("\($0.version)") },
-            minimumManualLimit: minimumManualLimit
+            minimumManualLimit: minimumManualLimit,
+            explainingHelper: limitAwaitingHelper != nil
         )
     }
 }
