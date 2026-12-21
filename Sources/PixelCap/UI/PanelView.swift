@@ -6,6 +6,7 @@ struct PanelState {
     enum Problem: String {
         case unsupported = "UNSUPPORTED MACOS VERSION"
         case limitNotSet = "COULDN'T SET LIMIT"
+        case helperNotInstalled = "HELPER NOT INSTALLED"
         case loginItem = "COULDN'T CHANGE LOGIN"
         case storage = "COULDN'T SAVE SETTINGS"
         case update = "COULDN'T UPDATE"
@@ -35,6 +36,7 @@ struct PanelState {
     var lowPowerMode = false
     var findingsDate: Date? = nil
     var findingsCalendar: Calendar? = nil
+    var minimumManualLimit: Int = LimitPlanner.baseLimit
 
     var pose: Pose { Pose(battery: battery, temperature: temperature) }
 }
@@ -816,7 +818,7 @@ struct PanelView: View {
             Spacer(minLength: 0)
             if adjustable {
                 StepButton(rows: StepButton.minus, label: "Lower limit", glow: glow) { actions.step(-1) }
-                    .disabled(state.limit == Settings.validLimits.first)
+                    .disabled((state.limit ?? state.minimumManualLimit) <= state.minimumManualLimit)
                 StepButton(rows: StepButton.plus, label: "Raise limit", glow: glow) { actions.step(1) }
                     .disabled(state.limit == Settings.validLimits.last)
             }
