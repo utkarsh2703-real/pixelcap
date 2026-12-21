@@ -42,6 +42,8 @@ final class AppModel: ObservableObject {
     private var lastHealth = Date.distantPast
     private var quitting = false
     private var installingHelper = false
+    /// 80 until macOS is known to allow less. Asked off the main thread, as it can block.
+    @Published private(set) var minimumManualLimit = LimitPlanner.baseLimit
     private var pendingHelperLimit: Int?
     private var sceneTimer: Timer?
     private var nextScene: Date?
@@ -149,10 +151,6 @@ final class AppModel: ObservableObject {
 
     // MARK: Owner's choices
 
-    var minimumManualLimit: Int {
-        (helper?.isSupported() == true) ? (Settings.validLimits.first ?? 10) : LimitPlanner.baseLimit
-    }
-
     func select(_ mode: Mode) {
         pendingHelperLimit = nil
         if problem == .helperNotInstalled { problem = nil }
@@ -249,7 +247,7 @@ final class AppModel: ObservableObject {
         if problem == .update { return installUpdate() }
         if problem == .reminders { return toggleReminders() }
         if problem == .helperNotInstalled {
-            guard let helper, helper.isSupported(), settings.mode == .manual, settings.topUp == nil else {
+            guard let helper, minimumManualLimit < LimitPlanner.baseLimit, settings.mode == .manual, settings.topUp == nil else {
                 problem = nil
                 return
             }
@@ -382,8 +380,9 @@ final class AppModel: ObservableObject {
 
     private func apply(_ target: Int?, then done: (@MainActor () -> Void)? = nil) {
         if quitting && done == nil { return }
-        let limiter = limiter
+        let limiter = limiter, helper = helper
         queue.async {
+            let lowest = helper?.isSupported() == true ? Settings.validLimits[0] : LimitPlanner.baseLimit
             var failure: PanelState.Problem?
             if limiter is PowerUILimiter, PowerUILimiter.unsupportedReason() != nil {
                 failure = .unsupported
@@ -404,6 +403,7 @@ final class AppModel: ObservableObject {
                 }
             }
             DispatchQueue.main.async {
+                if self.minimumManualLimit != lowest { self.minimumManualLimit = lowest }
                 if failure != nil || self.problem != .helperNotInstalled {
                     self.problem = failure
                 }

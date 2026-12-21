@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 import PixelCapBridge
 
@@ -81,9 +80,6 @@ struct HelperClient: Sendable {
 }
 
 enum HelperInstaller {
-    enum HashError: Error, Equatable { case unreadable, notRegularFile, tooBig }
-    static let maxBinaryBytes = 10 * 1024 * 1024
-
     static let appleScript = """
     on run argv
         try
@@ -195,7 +191,13 @@ enum HelperInstaller {
     INSTALLED_PLIST=1
 
     /bin/launchctl bootout system/com.pixelcap.helper >/dev/null 2>&1 || true
-    /bin/launchctl bootstrap system "$PLIST_DST"
+    # A copy that was still running can take a moment to go.
+    tries=0
+    until /bin/launchctl bootstrap system "$PLIST_DST"; do
+        tries=$((tries + 1))
+        [ "$tries" -lt 5 ] || exit 1
+        /bin/sleep 0.5
+    done
 
     trap - EXIT
     cleanup
@@ -203,24 +205,6 @@ enum HelperInstaller {
 
     static func helperBinaryURL(bundle: Bundle = .main) -> URL {
         bundle.bundleURL.appending(path: "Contents/Helpers/PixelCapHelper")
-    }
-
-    static func sha256OfRegularFile(at url: URL) throws -> String {
-        let fd = open(url.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
-        guard fd >= 0 else { throw HashError.unreadable }
-        let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
-        var info = stat()
-        guard fstat(fd, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG else {
-            throw HashError.notRegularFile
-        }
-        guard info.st_size > 0, info.st_size <= off_t(maxBinaryBytes) else {
-            throw HashError.tooBig
-        }
-        guard let data = try? handle.read(upToCount: maxBinaryBytes + 1),
-              !data.isEmpty, data.count <= maxBinaryBytes else {
-            throw HashError.tooBig
-        }
-        return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 
     static func parseOsascriptResult(exitCode: Int32, stdout: String, stderr: String) -> HelperInstallResult {
@@ -240,11 +224,9 @@ enum HelperInstaller {
         verifyStatus: () -> HelperStatus = { HelperClient.live.status() }
     ) -> HelperInstallResult {
         let sourceURL = helperBinaryURL(bundle: bundle)
-        let hashHex: String
-        do {
-            hashHex = try sha256OfRegularFile(at: sourceURL)
-        } catch {
-            return .failed("bundled helper not found")
+        // Written when the app was built and read when it launched, so a helper swapped in since then is refused.
+        guard let hashHex = bundle.object(forInfoDictionaryKey: "PixelCapHelperSHA256") as? String else {
+            return .failed("no helper hash in this build")
         }
 
         let process = Process()
