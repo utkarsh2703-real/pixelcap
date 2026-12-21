@@ -8,19 +8,27 @@ private func settings(_ mode: Mode, _ limit: Int = 90, topUp: Bool = false) thro
 
 @Test func targetsPerMode() throws {
     #expect(LimitPolicy.target(try settings(.auto), planned: 85) == 85)
+    #expect(LimitPolicy.target(try settings(.auto, 50), planned: 80) == 80)
+    #expect(LimitPolicy.target(try settings(.auto, 50), planned: 95) == 95)
     #expect(LimitPolicy.target(try settings(.manual), planned: 85) == 90)
+    #expect(LimitPolicy.target(try settings(.manual, 50), planned: 85) == 50)
     #expect(LimitPolicy.target(try settings(.off), planned: 85) == nil)
+    #expect(LimitPolicy.target(try settings(.off, 50), planned: 85) == nil)
     #expect(LimitPolicy.target(try settings(.auto, topUp: true), planned: 85) == 100)
+    #expect(LimitPolicy.target(try settings(.auto, 50, topUp: true), planned: 85) == 100)
     #expect(LimitPolicy.target(try settings(.manual, topUp: true), planned: 85) == 100)
     #expect(LimitPolicy.target(try settings(.off, topUp: true), planned: 85) == nil)
 }
 
 @Test func quitLeavesASafeLimit() throws {
     #expect(LimitPolicy.quitTarget(try settings(.auto, topUp: true)) == 80)
+    #expect(LimitPolicy.quitTarget(try settings(.auto, 50)) == 80)
+    #expect(LimitPolicy.quitTarget(try settings(.auto, 50, topUp: true)) == 80)
     #expect(LimitPolicy.quitTarget(try settings(.manual, topUp: true)) == 90)
     #expect(LimitPolicy.quitTarget(try settings(.manual, 50)) == 50)
     #expect(LimitPolicy.quitTarget(try settings(.manual, 50, topUp: true)) == 50)
     #expect(LimitPolicy.quitTarget(try settings(.off)) == nil)
+    #expect(LimitPolicy.quitTarget(try settings(.off, 50)) == nil)
 }
 
 @Test func topUpLifecycle() {

@@ -227,6 +227,10 @@ import Testing
         #expect(Motion.meterFillWidth(percent: 120) == 280)
         #expect(Motion.meterFillWidth(percent: -5) == 0)
 
+        #expect(Motion.limitPanelX(10) == 48)
+        #expect(Motion.limitPanelX(25) == 90)
+        #expect(Motion.limitPanelX(50) == 160)
+        #expect(Motion.limitPanelX(75) == 230)
         #expect(Motion.limitPanelX(80) == 244)
         #expect(Motion.limitPanelX(85) == 258)
         #expect(Motion.limitPanelX(90) == 272)
