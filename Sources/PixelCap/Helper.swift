@@ -25,7 +25,8 @@ struct HelperClient: Sendable {
     var status: @Sendable () -> HelperStatus
     var setLimit: @Sendable (Int) throws -> Void
     var remove: @Sendable () throws -> Void
-    var install: @Sendable () -> HelperInstallResult
+    /// `stillWanted` is asked just before the password window.
+    var install: @Sendable (_ stillWanted: @escaping @MainActor @Sendable () -> Bool) -> HelperInstallResult
     var isInstalledOnDisk: @Sendable () -> Bool
 
     static let live = HelperClient(
@@ -63,7 +64,7 @@ struct HelperClient: Sendable {
                 throw PowerUILimiter.Failure(errorDescription: String(cString: message))
             }
         },
-        install: { HelperInstaller.install() },
+        install: { HelperInstaller.install(stillWanted: $0) },
         isInstalledOnDisk: { isInstalledOnDisk() }
     )
 
@@ -215,6 +216,8 @@ enum HelperInstaller {
 
     static func install(
         bundle: Bundle = .main,
+        stillWanted: @MainActor () -> Bool,
+        runScript: ([String]) -> HelperInstallResult = { runInstaller($0) },
         verifyStatus: () -> HelperStatus = { HelperClient.live.status() }
     ) -> HelperInstallResult {
         let sourceURL = helperBinaryURL(bundle: bundle)
@@ -224,8 +227,10 @@ enum HelperInstaller {
         }
 
         // Run by PixelCap itself, so the password window names PixelCap and not "osascript".
-        // NSAppleScript is main-thread only.
-        let run = { runInstaller([installScript, sourceURL.path, hashHex]) }
+        // NSAppleScript is main-thread only. Asking there too means a change of mind can't slip in before the window.
+        func run() -> HelperInstallResult {
+            MainActor.assumeIsolated { stillWanted() } ? runScript([installScript, sourceURL.path, hashHex]) : .cancelled
+        }
         let result = Thread.isMainThread ? run() : DispatchQueue.main.sync(execute: run)
         guard result == .installed else { return result }
 
