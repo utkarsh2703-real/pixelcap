@@ -63,7 +63,7 @@ struct BackendAlgorithmTests {
                 let raw = drop + 20
                 expectedLimit = min(100, ((raw + 4) / 5) * 5)
             }
-            #expect(Settings.validLimits.contains(insight.plan.limit), "Invalid limit \(insight.plan.limit) for drop \(drop)")
+            #expect((80...100).contains(insight.plan.limit) && insight.plan.limit % 5 == 0, "Invalid AUTO limit \(insight.plan.limit) for drop \(drop)")
             #expect(insight.plan.limit == expectedLimit, "Drop \(drop): expected \(expectedLimit), got \(insight.plan.limit)")
             #expect(insight.usual == drop)
             #expect(insight.routine == drop)
@@ -318,8 +318,8 @@ struct BackendAlgorithmTests {
             let history = UsageHistory(sessions: sessions, days: days)
             let insight = LimitPlanner.explain(history: history, now: now, calendar: newYork)
 
-            // Core invariants
-            #expect(Settings.validLimits.contains(insight.plan.limit), "Trial \(trial): invalid limit \(insight.plan.limit)")
+            // Core invariants: AUTO is always 80...100 in steps of 5, never below 80.
+            #expect((80...100).contains(insight.plan.limit) && insight.plan.limit % 5 == 0, "Trial \(trial): invalid AUTO limit \(insight.plan.limit)")
             #expect(insight.weekdays + insight.weekendDays <= 28)
             #expect(insight.stretches == sessions.count)
 
@@ -733,6 +733,39 @@ struct BackendAlgorithmTests {
         #expect(health("100%") == 100)
         #expect(health("101%") == nil)
         #expect(health("N/A") == nil)
+    }
+
+    @Test func autoPlanIsAlways80To100AcrossExtremeHistories() {
+        let wed = at(2026, 12, 9, 9)
+        let sat = at(2026, 12, 12, 9)
+        let histories: [UsageHistory] = [
+            UsageHistory(),
+            buildHistory(before: wed, count: 9) { _ in [(10, 0, 60, 0)] },                  // learning weekdays
+            buildHistory(before: sat, count: 10) { d in newYork.isDateInWeekend(d) ? [(10, 0, 60, 0)] : [] }, // learning weekend
+            buildHistory(before: wed, count: 28) { _ in [] },                               // recorded, zero unplugged use
+            buildHistory(before: wed, count: 28) { _ in [(12, 0, 60, 1)] },                 // tiny drops
+            buildHistory(before: wed, count: 28) { _ in [(12, 0, 180, 100)] },              // extreme 100% drops
+            // Negative / rebounding sessions (endPercent > startPercent).
+            UsageHistory(
+                sessions: (1...28).map { ago in
+                    let start = newYork.date(byAdding: .day, value: -ago, to: wed)!
+                    return UnpluggedSession(start: start, end: start.addingTimeInterval(3600), startPercent: 20, endPercent: 95)
+                },
+                days: (1...28).map { UsageHistory.dayKey(newYork.date(byAdding: .day, value: -$0, to: wed)!, newYork) }
+            ),
+        ]
+        for history in histories {
+            for day in [wed, sat] {
+                for hour in stride(from: 0, to: 24, by: 3) {
+                    let now = newYork.date(bySettingHour: hour, minute: 0, second: 0, of: day)!
+                    for pluggedIn in [false, true] {
+                        let plan = LimitPlanner.plan(history: history, now: now, calendar: newYork, pluggedIn: pluggedIn)
+                        #expect((80...100).contains(plan.limit) && plan.limit % 5 == 0,
+                                "AUTO limit \(plan.limit) out of 80...100 at hour \(hour)")
+                    }
+                }
+            }
+        }
     }
 
     @Test func updateVersionAndSignatureEdgeCases() throws {
