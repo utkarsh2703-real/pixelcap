@@ -9,14 +9,14 @@ import Testing
     #expect(Settings.defaults.savedOptimizedCharging == nil)
 }
 
-@Test(arguments: [80, 85, 90, 95, 100]) func acceptsValidLimits(limit: Int) throws {
+@Test(arguments: [10, 15, 50, 75, 80, 85, 90, 95, 100]) func acceptsValidLimits(limit: Int) throws {
     var s = Settings.defaults
     try s.setManualLimit(limit)
     #expect(s.manualLimit == limit)
     #expect(try Settings(manualLimit: limit).manualLimit == limit)
 }
 
-@Test(arguments: [-5, 0, 50, 75, 82, 101]) func rejectsInvalidLimits(limit: Int) {
+@Test(arguments: [-5, 0, 5, 12, 79, 82, 101, 105]) func rejectsInvalidLimits(limit: Int) {
     var s = Settings.defaults
     #expect(throws: Settings.Invalid.limit(limit)) { try s.setManualLimit(limit) }
     #expect(throws: Settings.Invalid.limit(limit)) { try Settings(manualLimit: limit) }
@@ -26,6 +26,8 @@ import Testing
 @Test func settingsRoundTrip() throws {
     let s = try Settings(mode: .manual, manualLimit: 95, topUp: TopUp(sawCharging: true), savedOptimizedCharging: true)
     #expect(Settings.load(from: try JSONEncoder().encode(s)) == s)
+    let low = try Settings(mode: .manual, manualLimit: 50, savedOptimizedCharging: false)
+    #expect(Settings.load(from: try JSONEncoder().encode(low)) == low)
 }
 
 @Test func badSettingsFallBackToDefaults() {

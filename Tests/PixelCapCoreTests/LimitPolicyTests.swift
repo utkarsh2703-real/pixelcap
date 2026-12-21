@@ -18,6 +18,8 @@ private func settings(_ mode: Mode, _ limit: Int = 90, topUp: Bool = false) thro
 @Test func quitLeavesASafeLimit() throws {
     #expect(LimitPolicy.quitTarget(try settings(.auto, topUp: true)) == 80)
     #expect(LimitPolicy.quitTarget(try settings(.manual, topUp: true)) == 90)
+    #expect(LimitPolicy.quitTarget(try settings(.manual, 50)) == 50)
+    #expect(LimitPolicy.quitTarget(try settings(.manual, 50, topUp: true)) == 50)
     #expect(LimitPolicy.quitTarget(try settings(.off)) == nil)
 }
 
@@ -155,4 +157,25 @@ private func apply(_ target: Int?, _ saved: inout Bool?, _ fake: FakeLimiter) th
     saved = nil
     #expect(throws: FakeLimiter.Broken.self) { try apply(80, &saved, broken) }
     #expect(saved == true)
+}
+
+@Test func lowLimitTransitionsAndTopUpRoundTrip() throws {
+    let fake = FakeLimiter(limit: 80, on: true, optimized: false)
+    var saved: Bool? = true
+
+    // 80 -> 50 -> 80 -> 50 -> top up (100) -> back to 50 -> OFF.
+    try apply(50, &saved, fake)
+    #expect(fake.state == LimiterState(limit: 50, limitOn: true, optimizedOn: false))
+    try apply(80, &saved, fake)
+    #expect(fake.state == LimiterState(limit: 80, limitOn: true, optimizedOn: false))
+    try apply(50, &saved, fake)
+    #expect(fake.state == LimiterState(limit: 50, limitOn: true, optimizedOn: false))
+    try apply(100, &saved, fake)
+    #expect(fake.state == LimiterState(limit: 100, limitOn: false, optimizedOn: false))
+    #expect(saved == true)
+    try apply(50, &saved, fake)
+    #expect(fake.state == LimiterState(limit: 50, limitOn: true, optimizedOn: false))
+    try apply(nil, &saved, fake)
+    #expect(fake.state == LimiterState(limit: 100, limitOn: false, optimizedOn: true))
+    #expect(saved == nil)
 }

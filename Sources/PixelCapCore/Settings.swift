@@ -11,7 +11,7 @@ public struct TopUp: Codable, Equatable, Sendable {
 }
 
 public struct Settings: Codable, Equatable, Sendable {
-    public static let validLimits = [80, 85, 90, 95, 100]
+    public static let validLimits = Array(stride(from: 10, through: 100, by: 5))
     public static let currentVersion = 1
 
     public var version = Settings.currentVersion
