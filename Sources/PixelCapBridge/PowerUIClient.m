@@ -26,6 +26,7 @@ static NSDictionary<NSString *, NSString *> *expectedMethods(void) {
 }
 
 static NSString *gProblem;
+static bool gEnableMCLAvailable = false;
 
 static id client(void) {
     static id instance;
@@ -57,6 +58,9 @@ static id client(void) {
                 return;
             }
             instance = made;
+            Method enableMethod = class_getInstanceMethod(cls, NSSelectorFromString(@"enableMCL:"));
+            const char *enableTypes = enableMethod ? method_getTypeEncoding(enableMethod) : NULL;
+            gEnableMCLAvailable = enableTypes != NULL && strcmp(enableTypes, "B24@0:8^@16") == 0;
         } @catch (NSException *exception) {
             gProblem = exception.reason;
         }
@@ -138,4 +142,18 @@ bool pixelcap_limit_clear(char *error, size_t size) {
 
 bool pixelcap_optimized_set(bool on, char *error, size_t size) {
     return perform(sel_registerName(on ? "enableSmartCharging:" : "disableSmartCharging:"), error, size);
+}
+
+bool pixelcap_limit_enable_available(void) {
+    @autoreleasepool {
+        return client() != nil && gEnableMCLAvailable;
+    }
+}
+
+bool pixelcap_limit_enable(char *error, size_t size) {
+    @autoreleasepool {
+        if (!client()) { describe(error, size, gProblem); return false; }
+        if (!gEnableMCLAvailable) { describe(error, size, @"enableMCL: is missing or has changed"); return false; }
+        return perform(sel_registerName("enableMCL:"), error, size);
+    }
 }

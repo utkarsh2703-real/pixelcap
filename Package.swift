@@ -11,6 +11,14 @@ let package = Package(
             linkerSettings: [.linkedFramework("Foundation"), .linkedFramework("IOKit")]
         ),
         .executableTarget(
+            name: "PixelCapHelper",
+            dependencies: ["PixelCapBridge"],
+            linkerSettings: [
+                .linkedFramework("CoreFoundation"),
+                .linkedFramework("SystemConfiguration"),
+            ]
+        ),
+        .executableTarget(
             name: "PixelCap",
             dependencies: ["PixelCapCore", "PixelCapBridge"],
             swiftSettings: [.swiftLanguageMode(.v5)]
@@ -18,7 +26,7 @@ let package = Package(
         .testTarget(name: "PixelCapCoreTests", dependencies: ["PixelCapCore"]),
         .testTarget(
             name: "PixelCapAppTests",
-            dependencies: ["PixelCap", "PixelCapCore"],
+            dependencies: ["PixelCap", "PixelCapCore", "PixelCapBridge"],
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
     ]
