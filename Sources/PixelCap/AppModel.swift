@@ -177,6 +177,7 @@ final class AppModel: ObservableObject {
             return
         }
         pendingHelperLimit = nil
+        if problem == .helperNotInstalled { problem = nil }
         try? settings.setManualLimit(next)
         commit()
     }
@@ -403,7 +404,9 @@ final class AppModel: ObservableObject {
                 }
             }
             DispatchQueue.main.async {
-                self.problem = failure
+                if failure != nil || self.problem != .helperNotInstalled {
+                    self.problem = failure
+                }
                 self.noteApplied(target, failed: failure != nil)
                 done?()
             }
