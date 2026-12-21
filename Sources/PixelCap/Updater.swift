@@ -79,10 +79,21 @@ struct Updater: Sendable {
     }
 
     /// Opens `app` once this process has gone.
+    /// For a moment after quitting, macOS still thinks the app is running and ignores the request,
+    /// so this waits, checks that it opened, and tries again if not.
     static func reopenAfterQuit(_ app: URL) throws {
+        let script = """
+            while kill -0 "$1" 2>/dev/null; do /bin/sleep 0.2; done
+            for attempt in 1 2 3 4 5; do
+              /bin/sleep 1
+              /usr/bin/open -- "$2"
+              /bin/sleep 1
+              /usr/bin/pgrep -qf "$2/Contents/MacOS/PixelCap$" && exit
+            done
+            """
         let shell = Process()
         shell.executableURL = URL(filePath: "/bin/sh")
-        shell.arguments = ["-c", "while kill -0 \"$1\" 2>/dev/null; do /bin/sleep 0.2; done; /usr/bin/open -- \"$2\"", "sh", "\(getpid())", app.path]
+        shell.arguments = ["-c", script, "sh", "\(getpid())", app.path]
         try shell.run()
     }
 
