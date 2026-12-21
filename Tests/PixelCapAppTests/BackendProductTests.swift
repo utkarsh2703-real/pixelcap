@@ -1116,6 +1116,22 @@ struct BackendProductTests {
         #expect(runs == 1)
     }
 
+    @Test @MainActor func steppingUpBeforeTheMacIsCheckedKeepsTheSavedLimit() async throws {
+        let stores = temporaryStores()
+        defer { try? FileManager.default.removeItem(at: stores.folder) }
+        try stores.save(try Settings(mode: .manual, manualLimit: 50))
+        let rig = FakeLowLimitRig()
+        let model = AppModel(stores: stores, limiter: rig.limiter, helper: rig.helper)
+
+        model.stepManualLimit(1)
+        #expect(model.settings.manualLimit == 50)
+        model.select(.manual)
+        await waitUntil { model.minimumManualLimit == 10 }
+        model.stepManualLimit(1)
+        await waitUntil { model.settings.manualLimit == 55 }
+        #expect(model.settings.manualLimit == 55)
+    }
+
     @Test @MainActor func aSavedLowLimitTheMacCannotSetStepsBackUpWithoutAPassword() async throws {
         let stores = temporaryStores()
         defer { try? FileManager.default.removeItem(at: stores.folder) }

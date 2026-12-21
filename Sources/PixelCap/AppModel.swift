@@ -42,6 +42,8 @@ final class AppModel: ObservableObject {
     private var lastHealth = Date.distantPast
     private var quitting = false
     private var installingHelper = false
+    /// Until the first apply, `minimumManualLimit` is only a guess.
+    private var knowsMinimum = false
     /// Goes up when the owner changes mode or tops up, so an older request below 80% is dropped.
     private var lowLimitRequest = 0
     /// The limit waiting for the owner's OK, while the panel explains the password.
@@ -175,7 +177,7 @@ final class AppModel: ObservableObject {
         else { return }
         var next = Settings.validLimits[index + direction]
         if next < minimumManualLimit {
-            guard direction > 0 else { return }
+            guard direction > 0, knowsMinimum else { return }
             next = minimumManualLimit // a saved limit this Mac can't set
         }
         if next < LimitPlanner.baseLimit {
@@ -429,6 +431,7 @@ final class AppModel: ObservableObject {
             }
             DispatchQueue.main.async {
                 if self.minimumManualLimit != lowest { self.minimumManualLimit = lowest }
+                self.knowsMinimum = true
                 if failure != nil || self.problem != .helperNotInstalled {
                     self.problem = failure
                 }
