@@ -78,23 +78,33 @@ struct Updater: Sendable {
         }
     }
 
-    /// Opens `app` once this process has gone.
+    /// Opens `app` once this process has gone, or after 30 seconds.
     /// For a moment after quitting, macOS still thinks the app is running and ignores the request,
-    /// so this waits, checks that it opened, and tries again if not.
-    static func reopenAfterQuit(_ app: URL) throws {
+    /// so this checks that it opened, and tries again if not. It looks often, so that quitting
+    /// the new copy straight away isn't mistaken for a failed launch.
+    @discardableResult
+    static func reopenAfterQuit(_ app: URL, waitingFor pid: pid_t = getpid()) throws -> Process {
         let script = """
-            while kill -0 "$1" 2>/dev/null; do /bin/sleep 0.2; done
+            for wait in $(/usr/bin/seq 150); do
+              kill -0 "$1" 2>/dev/null || break
+              /bin/sleep 0.2
+            done
+            program="$(cd -- "$2" && pwd -P)/Contents/MacOS/PixelCap" || exit 1
             for attempt in 1 2 3 4 5; do
               /bin/sleep 1
               /usr/bin/open -- "$2"
-              /bin/sleep 1
-              /usr/bin/pgrep -qf "$2/Contents/MacOS/PixelCap$" && exit
+              for look in $(/usr/bin/seq 20); do
+                /bin/ps -xww -o comm= | /usr/bin/grep -Fxq -- "$program" && exit
+                /bin/sleep 0.1
+              done
             done
+            exit 1
             """
         let shell = Process()
         shell.executableURL = URL(filePath: "/bin/sh")
-        shell.arguments = ["-c", script, "sh", "\(getpid())", app.path]
+        shell.arguments = ["-c", script, "sh", "\(pid)", app.path]
         try shell.run()
+        return shell
     }
 
     private final class RedirectGuard: NSObject, URLSessionTaskDelegate {

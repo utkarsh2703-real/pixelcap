@@ -168,6 +168,135 @@ import Testing
         try tool("/usr/bin/codesign", "--verify", "--strict", installed.path)
     }
 
+    /// Reopens a fake app once, only after the old process exits, whatever its path. Leaves it closed
+    /// if it was quit straight away, and gives up on one that can't open.
+    @Test func updaterReopensAfterQuit() async throws {
+        let files = FileManager.default
+        let folder = files.temporaryDirectory.resolvingSymlinksInPath()
+            .appending(path: "PixelCapReopen-\(UUID().uuidString)")
+        try files.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? files.removeItem(at: folder) }
+
+        func tool(_ path: String, _ arguments: String...) throws {
+            let process = Process()
+            process.executableURL = URL(filePath: path)
+            process.arguments = arguments
+            process.standardError = FileHandle.nullDevice
+            try process.run()
+            process.waitUntilExit()
+            try #require(process.terminationStatus == 0)
+        }
+
+        // Tiny real binary: logs its PID to "<app>.log", then quits after 0.3 s if "<app>.exit" exists or stays alive.
+        let source = folder.appending(path: "fake.c")
+        let binary = folder.appending(path: "fake")
+        let cCode = """
+            #include <mach-o/dyld.h>
+            #include <signal.h>
+            #include <stdio.h>
+            #include <string.h>
+            #include <unistd.h>
+            static volatile sig_atomic_t alive = 1;
+            static void stop(int s) { (void)s; alive = 0; }
+            int main(void) {
+                signal(SIGTERM, stop);
+                char app[4096], path[4200];
+                uint32_t size = sizeof(app);
+                if (_NSGetExecutablePath(app, &size) != 0) return 2;
+                for (int i = 0; i < 3; i++) {
+                    char *slash = strrchr(app, '/');
+                    if (!slash) return 2;
+                    *slash = '\\0';
+                }
+                snprintf(path, sizeof(path), "%s.log", app);
+                FILE *f = fopen(path, "a");
+                if (f) { fprintf(f, "%d\\n", (int)getpid()); fclose(f); }
+                snprintf(path, sizeof(path), "%s.exit", app);
+                if (access(path, F_OK) == 0) { usleep(300000); return 0; }
+                while (alive) usleep(50000);
+                return 0;
+            }
+            """
+        try Data(cCode.utf8).write(to: source)
+        try tool("/usr/bin/clang", "-O2", "-o", binary.path, source.path)
+
+        func makeFakeApp(at relativePath: String, quitsSoon: Bool = false) throws -> (app: URL, log: URL) {
+            let app = folder.appending(path: relativePath)
+            let exe = app.appending(path: "Contents/MacOS/PixelCap")
+            try files.createDirectory(at: exe.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try files.copyItem(at: binary, to: exe)
+            let info: NSDictionary = [
+                "CFBundleIdentifier": "com.pixelcap.test.reopen.\(UUID().uuidString)",
+                "CFBundleShortVersionString": "1.0.0",
+                "CFBundleExecutable": "PixelCap",
+                "CFBundlePackageType": "APPL",
+                "LSUIElement": true,
+            ]
+            try info.write(to: app.appending(path: "Contents/Info.plist"))
+            try tool("/usr/bin/codesign", "--force", "--sign", "-", app.path)
+            if quitsSoon {
+                try Data().write(to: URL(filePath: app.path + ".exit"))
+            }
+            return (app, URL(filePath: app.path + ".log"))
+        }
+
+        func loggedPIDs(_ log: URL) -> [pid_t] {
+            guard let text = try? String(contentsOf: log, encoding: .utf8) else { return [] }
+            return text.split(separator: "\n").compactMap { pid_t($0) }
+        }
+
+        // The script can see the app before it has written its first line.
+        func firstLaunch(_ log: URL) async throws {
+            for _ in 0..<100 where loggedPIDs(log).isEmpty { try await Task.sleep(for: .milliseconds(50)) }
+        }
+
+        func stopLogged(_ log: URL) {
+            for pid in Set(loggedPIDs(log)) where kill(pid, 0) == 0 {
+                kill(pid, SIGTERM)
+                for _ in 0..<20 where kill(pid, 0) == 0 { usleep(25_000) }
+            }
+        }
+
+        // 1. Waits for the old process to exit, and stops once running.
+        let (normalApp, normalLog) = try makeFakeApp(at: "My Äpps [x]+/Fake PixelCap (1).app")
+        defer { stopLogged(normalLog) }
+        let old = Process()
+        old.executableURL = URL(filePath: "/bin/sleep")
+        old.arguments = ["30"]
+        try old.run()
+        defer { if old.isRunning { old.terminate(); old.waitUntilExit() } }
+
+        let reopen = try Updater.reopenAfterQuit(normalApp, waitingFor: old.processIdentifier)
+        defer { if reopen.isRunning { reopen.terminate(); reopen.waitUntilExit() } }
+
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(loggedPIDs(normalLog).isEmpty)
+
+        old.terminate()
+        old.waitUntilExit()
+        reopen.waitUntilExit()
+
+        try await firstLaunch(normalLog)
+        let pids = loggedPIDs(normalLog)
+        #expect(reopen.terminationStatus == 0)
+        #expect(pids.count == 1)
+        if let pid = pids.first { #expect(kill(pid, 0) == 0) }
+
+        // 2. Quit 0.3 s after opening: stays quit.
+        let (quitApp, quitLog) = try makeFakeApp(at: "Quit/Fake PixelCap.app", quitsSoon: true)
+        defer { stopLogged(quitLog) }
+        let quit = try Updater.reopenAfterQuit(quitApp, waitingFor: old.processIdentifier)
+        quit.waitUntilExit()
+        try await firstLaunch(quitLog)
+        #expect(quit.terminationStatus == 0)
+        #expect(loggedPIDs(quitLog).count == 1)
+
+        // 3. Can't open: gives up.
+        let broken = try Updater.reopenAfterQuit(folder.appending(path: "Missing.app"), waitingFor: old.processIdentifier)
+        broken.waitUntilExit()
+        #expect(broken.terminationStatus != 0)
+    }
+
     /// All fifteen icons, pixel for pixel.
     @Test func menuBarIconMatchesTheDesign() throws {
         let design = resources.deletingLastPathComponent().appending(path: "Design/Icons/menu-grids.json")
