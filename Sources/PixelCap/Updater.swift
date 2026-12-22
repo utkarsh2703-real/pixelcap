@@ -82,6 +82,7 @@ struct Updater: Sendable {
     /// For a moment after quitting, macOS still thinks the app is running and ignores the request,
     /// so this checks that it opened, and tries again if not. It looks often, so that quitting
     /// the new copy straight away isn't mistaken for a failed launch.
+    /// Apps run without a language set, and then ps garbles accented paths; hence LC_ALL.
     @discardableResult
     static func reopenAfterQuit(_ app: URL, waitingFor pid: pid_t = getpid()) throws -> Process {
         let script = """
@@ -94,7 +95,7 @@ struct Updater: Sendable {
               /bin/sleep 1
               /usr/bin/open -- "$2"
               for look in $(/usr/bin/seq 20); do
-                /bin/ps -xww -o comm= | /usr/bin/grep -Fxq -- "$program" && exit
+                LC_ALL=en_US.UTF-8 /bin/ps -xww -o comm= | /usr/bin/grep -Fxq -- "$program" && exit
                 /bin/sleep 0.1
               done
             done

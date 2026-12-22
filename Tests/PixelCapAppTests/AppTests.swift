@@ -171,6 +171,8 @@ import Testing
     /// Reopens a fake app once, only after the old process exits, whatever its path. Leaves it closed
     /// if it was quit straight away, and gives up on one that can't open.
     @Test func updaterReopensAfterQuit() async throws {
+        // As in an app opened from Finder.
+        for name in ["LANG", "LC_ALL", "LC_CTYPE"] { unsetenv(name) }
         let files = FileManager.default
         let folder = files.temporaryDirectory.resolvingSymlinksInPath()
             .appending(path: "PixelCapReopen-\(UUID().uuidString)")
