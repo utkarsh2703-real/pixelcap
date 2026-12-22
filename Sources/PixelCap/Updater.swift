@@ -90,7 +90,7 @@ struct Updater: Sendable {
               kill -0 "$1" 2>/dev/null || break
               /bin/sleep 0.2
             done
-            program="$(cd -- "$2" && pwd -P)/Contents/MacOS/PixelCap" || exit 1
+            program="$(/bin/realpath -- "$2/Contents/MacOS/PixelCap")" || exit 1
             for attempt in 1 2 3 4 5; do
               /bin/sleep 1
               /usr/bin/open -- "$2"

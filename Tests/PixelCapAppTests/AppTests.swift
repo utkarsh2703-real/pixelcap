@@ -189,7 +189,7 @@ import Testing
             try #require(process.terminationStatus == 0)
         }
 
-        // Tiny real binary: logs its PID to "<app>.log", then quits after 0.3 s if "<app>.exit" exists or stays alive.
+        // Tiny real binary: logs its PID to "<app>.log", then quits after 0.3 s if "<app>.exit" exists or stays alive for a minute at most.
         let source = folder.appending(path: "fake.c")
         let binary = folder.appending(path: "fake")
         let cCode = """
@@ -215,7 +215,7 @@ import Testing
                 if (f) { fprintf(f, "%d\\n", (int)getpid()); fclose(f); }
                 snprintf(path, sizeof(path), "%s.exit", app);
                 if (access(path, F_OK) == 0) { usleep(300000); return 0; }
-                while (alive) usleep(50000);
+                for (int i = 0; alive && i < 1200; i++) usleep(50000);
                 return 0;
             }
             """
@@ -284,10 +284,10 @@ import Testing
         #expect(pids.count == 1)
         if let pid = pids.first { #expect(kill(pid, 0) == 0) }
 
-        // 2. Quit 0.3 s after opening: stays quit.
-        let (quitApp, quitLog) = try makeFakeApp(at: "Quit/Fake PixelCap.app", quitsSoon: true)
+        // 2. Quit 0.3 s after opening: stays quit. The path is in the wrong case, which macOS allows.
+        let (_, quitLog) = try makeFakeApp(at: "Quit/Fake PixelCap.app", quitsSoon: true)
         defer { stopLogged(quitLog) }
-        let quit = try Updater.reopenAfterQuit(quitApp, waitingFor: old.processIdentifier)
+        let quit = try Updater.reopenAfterQuit(folder.appending(path: "quit/fake pixelcap.app"), waitingFor: old.processIdentifier)
         quit.waitUntilExit()
         try await firstLaunch(quitLog)
         #expect(quit.terminationStatus == 0)
